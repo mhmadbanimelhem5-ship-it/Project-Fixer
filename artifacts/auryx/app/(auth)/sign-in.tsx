@@ -22,13 +22,16 @@ function getClerkErrorMessage(error: unknown): string {
 }
 
 export default function SignInScreen() {
-  const { signIn, errors, fetchStatus } = useSignIn();
+  const { signIn, fetchStatus } = useSignIn();
   const router = useRouter();
   const [emailAddress, setEmailAddress] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [needsCode, setNeedsCode] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  // ← الإصلاح: لا نعرض أي خطأ قبل أن يقوم المستخدم بمحاولة فعلية في هذه الجلسة.
+  // (Clerk قد يعيد حالة signIn قديمة محفوظة بأخطاء من جلسة سابقة → كانت تظهر الرسالة فور الفتح.)
+  const [attempted, setAttempted] = useState(false);
   const busy = fetchStatus === 'fetching';
 
   const finish = async () => {
@@ -39,6 +42,7 @@ export default function SignInScreen() {
 
   const submit = async () => {
     setErrorMessage('');
+    setAttempted(true);
     try {
       const result = await signIn.password({ emailAddress: emailAddress.trim(), password });
       if (result.error) {
@@ -64,6 +68,7 @@ export default function SignInScreen() {
 
   const verify = async () => {
     setErrorMessage('');
+    setAttempted(true);
     try {
       await signIn.mfa.verifyEmailCode({ code: code.trim() });
       if (signIn.status === 'complete') await finish();
@@ -119,16 +124,22 @@ export default function SignInScreen() {
           <Pressable style={[styles.button, busy && styles.disabled]} onPress={verify} disabled={busy}>
             <Text style={styles.buttonText}>تحقق</Text>
           </Pressable>
-          <Pressable onPress={() => { signIn.reset(); setNeedsCode(false); }}>
+          <Pressable
+            onPress={() => {
+              signIn.reset();
+              setNeedsCode(false);
+              setErrorMessage('');
+              setAttempted(false);
+            }}
+          >
             <Text style={styles.link}>العودة</Text>
           </Pressable>
         </>
       )}
-      {(errorMessage || errors?.fields) && (
-        <Text style={styles.error}>
-          {errorMessage || 'تعذر تسجيل الدخول. تحقق من البيانات وحاول مرة أخرى.'}
-        </Text>
-      )}
+      {/* ← يُعرض فقط بعد محاولة فعلية فاشلة في هذه الجلسة */}
+      {attempted && errorMessage ? (
+        <Text style={styles.error}>{errorMessage}</Text>
+      ) : null}
     </View>
   );
 }

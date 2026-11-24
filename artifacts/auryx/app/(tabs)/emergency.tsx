@@ -193,9 +193,6 @@ export default function EmergencyTabScreen() {
 
   const [ownerNotifCount, setOwnerNotifCount] = useState(0);
 
-  // All beneficiary state belongs to the current ownerEmail. Reset it before
-  // starting any request for a new owner so the previous owner's data cannot
-  // remain visible while the new request is in flight.
   const resetBeneficiaryState = useCallback(() => {
     setPhase('idle');
     setVoteStatus(null);
@@ -208,7 +205,6 @@ export default function EmergencyTabScreen() {
     setToast(null);
   }, []);
 
-  // ── Restore phase from server whenever ownerEmail changes ───────────────
   useEffect(() => {
     let mounted = true;
     resetBeneficiaryState();
@@ -241,7 +237,6 @@ export default function EmergencyTabScreen() {
           setOtpSent(true);
         }
       } catch {
-        // Keep the reset/idle state if the new owner's data cannot be loaded.
         if (mounted) resetBeneficiaryState();
       }
     };
@@ -250,7 +245,6 @@ export default function EmergencyTabScreen() {
     return () => { mounted = false; };
   }, [isBeneficiary, ownerEmail, resetBeneficiaryState]);
 
-  // ── Countdown ticker (awaiting_owner phase) ──────────────────────────────
   useEffect(() => {
     if (phase !== 'awaiting_owner' || requestedAt === null) return;
     const tick = () => setCountdown(formatCountdown(requestedAt));
@@ -259,7 +253,6 @@ export default function EmergencyTabScreen() {
     return () => clearInterval(id);
   }, [phase, requestedAt]);
 
-  // ── Poll owner response every 30s (awaiting_owner phase) ───────────────
   useEffect(() => {
     if (phase !== 'awaiting_owner' || !ownerEmail) return;
     let mounted = true;
@@ -288,7 +281,6 @@ export default function EmergencyTabScreen() {
     };
   }, [phase, ownerEmail, showToast, t, c.green, c.orange, addAuditEntry]);
 
-  // ── Poll guardian vote status every 20s ─────────────────────────────────
   useEffect(() => {
     if (phase !== 'voting' || !ownerEmail) return;
     let mounted = true;
@@ -311,14 +303,12 @@ export default function EmergencyTabScreen() {
     };
   }, [phase, ownerEmail, showToast, t, c.green, addAuditEntry]);
 
-  // ── Handle setup modal confirm ────────────────────────────────────────────
   const handleBeneficiaryConfirm = (email: string, name: string) => {
     resetBeneficiaryState();
     updateLegacy({ userRole: 'beneficiary', ownerEmail: email, beneficiaryOwnerName: name });
     setShowSetupModal(false);
   };
 
-  // ── Toggle role: beneficiary ↔ owner ─────────────────────────────────────
   const handleToggleRole = () => {
     if (isBeneficiary) {
       resetBeneficiaryState();
@@ -328,7 +318,6 @@ export default function EmergencyTabScreen() {
     }
   };
 
-  // ── Start emergency protocol — notify owner first ────────────────────────
   const handleSendVoteRequest = async () => {
     if (!ownerEmail) { setShowSetupModal(true); return; }
     if (voteLoading) return;
@@ -338,7 +327,6 @@ export default function EmergencyTabScreen() {
       const result = await initiateServerAbsenceProtocol(ownerEmail, '', ownerName);
       if (result.success) {
         setPhase('awaiting_owner');
-        // Use server-returned count/timestamp (> 1 if request was reused), falling back to 1
         setOwnerNotifCount(result.ownerNotifCount ?? 1);
         if (result.requestedAt) setRequestedAt(result.requestedAt);
         addAuditEntry('owner_notification_sent', 'app');
@@ -358,7 +346,6 @@ export default function EmergencyTabScreen() {
     }
   };
 
-  // ── Beneficiary confirms after 48h — start guardian voting ───────────────
   const handleConfirmProceed = async () => {
     if (!ownerEmail || voteLoading) return;
     setVoteLoading(true);
@@ -387,10 +374,6 @@ export default function EmergencyTabScreen() {
     }
   };
 
-  // ── Re-send guardian vote requests ────────────────────────────────────────
-  // Uses triggerStartVote (not confirmAndStartGuardianVote) because at this point
-  // the absence request status is already `pending_guardian_vote`, and
-  // confirmAndStartGuardianVote requires `pending_beneficiary_confirmation`.
   const handleResend = async () => {
     if (!ownerEmail || voteLoading) return;
     setVoteLoading(true);
@@ -409,10 +392,8 @@ export default function EmergencyTabScreen() {
     }
   };
 
-  // ── Beneficiary email (comes from server via vote-status) ────────────────
   const beneficiaryEmailFromServer = voteStatus?.beneficiaryEmail ?? '';
 
-  // ── Request OTP (resend — OTP is already auto-sent by server on quorum) ──
   const handleRequestOtp = async () => {
     const bEmail = beneficiaryEmailFromServer;
     if (!ownerEmail || !bEmail || otpLoading) return;
@@ -437,17 +418,10 @@ export default function EmergencyTabScreen() {
     }
   };
 
-  // ── Verify OTP ────────────────────────────────────────────────────────────
-  // Uses unlockWithOtp (legacyTransfer) which:
-  //   1. Verifies OTP with server (marks it used once)
-  //   2. RSA-decrypts the transfer key with this device's private key
-  //   3. AES-decrypts the vault snapshot
-  //   4. Caches the result in SecureStore so received-vault screen reads it directly
   const handleVerifyOtp = async () => {
     const code = otpCode.replace(/\s/g, '').trim();
     const bEmail = beneficiaryEmailFromServer;
     if (code.length < 6 || !ownerEmail || otpLoading) return;
-    // Guard after length check — show explicit error instead of silently doing nothing
     if (!bEmail) {
       showToast(t('emergency.startVoteFailed'), c.orange);
       return;
@@ -471,12 +445,23 @@ export default function EmergencyTabScreen() {
     }
   };
 
+  // ← الإصلاح: KeyboardAvoidingView يغلّف محتوى الشاشة ليرفع الحقول فوق الكيبورد
+  const kavBehavior = Platform.OS === 'ios' ? 'padding' : 'height';
+
   // ── Owner (or guardian) view ──────────────────────────────────────────────
   if (!isBeneficiary) {
     return (
-      <View style={[styles.container, { paddingTop: insets.top + (Platform.OS === 'web' ? 67 : 0) }]}>
+      <KeyboardAvoidingView
+        style={[styles.container, { paddingTop: insets.top + (Platform.OS === 'web' ? 67 : 0) }]}
+        behavior={kavBehavior}
+        keyboardVerticalOffset={0}
+      >
         <ScreenGlow color="#EF4444" icon="zap" />
-        <ScrollView contentContainerStyle={styles.ownerScrollContent} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          contentContainerStyle={styles.ownerScrollContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
           <View style={styles.infoCard}>
             <View style={styles.infoIconWrapper}>
               <Feather name="shield" size={40} color={c.purple} />
@@ -522,7 +507,7 @@ export default function EmergencyTabScreen() {
           onClose={() => setShowSetupModal(false)}
           onConfirm={handleBeneficiaryConfirm}
         />
-      </View>
+      </KeyboardAvoidingView>
     );
   }
 
@@ -530,7 +515,11 @@ export default function EmergencyTabScreen() {
   const quorumMet = (voteStatus?.quorumReached ?? false) || phase === 'complete';
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top + (Platform.OS === 'web' ? 67 : 0) }]}>
+    <KeyboardAvoidingView
+      style={[styles.container, { paddingTop: insets.top + (Platform.OS === 'web' ? 67 : 0) }]}
+      behavior={kavBehavior}
+      keyboardVerticalOffset={0}
+    >
       <ScreenGlow color="#EF4444" icon="zap" />
 
       {/* Header */}
@@ -581,7 +570,6 @@ export default function EmergencyTabScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* ── IDLE ──────────────────────────────────────────────────────── */}
         {phase === 'idle' && (
           <>
             <View style={[styles.phaseCard, { borderColor: 'rgba(239,68,68,0.28)', backgroundColor: 'rgba(239,68,68,0.07)' }]}>
@@ -612,10 +600,8 @@ export default function EmergencyTabScreen() {
           </>
         )}
 
-        {/* ── AWAITING OWNER (48h countdown) ────────────────────────────── */}
         {phase === 'awaiting_owner' && (
           <>
-            {/* Header card */}
             <View style={[styles.phaseCard, { borderColor: 'rgba(212,175,55,0.32)', backgroundColor: 'rgba(212,175,55,0.06)', alignItems: 'center' }]}>
               <View style={[styles.phaseRow, { justifyContent: 'center', marginBottom: 6 }]}>
                 <View style={[styles.phaseDot, { backgroundColor: c.gold }]} />
@@ -625,7 +611,6 @@ export default function EmergencyTabScreen() {
                 {t('emergency.ownerAbsenceWaiting')}
               </Text>
 
-              {/* Countdown display */}
               <View style={[styles.countdownBox, { borderColor: `${c.gold}40` }]}>
                 <Text style={[styles.countdownTime, { color: c.gold }]}>
                   {countdown || '48:00:00'}
@@ -635,7 +620,6 @@ export default function EmergencyTabScreen() {
                 </Text>
               </View>
 
-              {/* Privacy note */}
               <View style={[styles.privacyNote, { borderColor: `${c.gold}25`, backgroundColor: `${c.gold}08` }]}>
                 <Feather name="shield" size={13} color={c.gold} style={{ marginTop: 1 }} />
                 <Text style={[styles.privacyNoteText, { color: c.gold }]}>
@@ -643,7 +627,6 @@ export default function EmergencyTabScreen() {
                 </Text>
               </View>
 
-              {/* Notification count + polling indicator */}
               <View style={[styles.tallyRow, { marginTop: 12 }]}>
                 <Feather name="bell" size={12} color={c.textMuted} />
                 <Text style={[styles.tallyLabel, { marginLeft: 5 }]}>
@@ -658,7 +641,6 @@ export default function EmergencyTabScreen() {
           </>
         )}
 
-        {/* ── AWAITING BENEFICIARY CONFIRM ──────────────────────────────── */}
         {phase === 'awaiting_confirm' && (
           <>
             <View style={[styles.phaseCard, { borderColor: 'rgba(239,68,68,0.32)', backgroundColor: 'rgba(239,68,68,0.07)' }]}>
@@ -688,7 +670,6 @@ export default function EmergencyTabScreen() {
           </>
         )}
 
-        {/* ── CANCELLED ─────────────────────────────────────────────────── */}
         {phase === 'cancelled' && (
           <>
             <View style={[styles.phaseCard, { borderColor: 'rgba(34,197,94,0.32)', backgroundColor: 'rgba(34,197,94,0.07)' }]}>
@@ -710,10 +691,8 @@ export default function EmergencyTabScreen() {
           </>
         )}
 
-        {/* ── VOTING ────────────────────────────────────────────────────── */}
         {phase === 'voting' && (
           <>
-            {/* "Guardian voting started" announcement banner */}
             {!quorumMet && (
               <View style={styles.votingStartedBanner}>
                 <View style={styles.votingStartedIconRow}>
@@ -755,7 +734,6 @@ export default function EmergencyTabScreen() {
               </View>
             </View>
 
-            {/* Guardian status cards */}
             {voteStatus && voteStatus.decisions.length > 0 && (
               <View style={styles.guardiansBlock}>
                 <View style={styles.guardiansBlockHeader}>
@@ -805,7 +783,6 @@ export default function EmergencyTabScreen() {
               </View>
             )}
 
-            {/* Resend link */}
             <TouchableOpacity style={styles.resendLink} onPress={() => void handleResend()} disabled={voteLoading} activeOpacity={0.7}>
               <Feather name="refresh-cw" size={12} color={c.textMuted} />
               <Text style={styles.resendLinkText}>{t('emergency.resendRequest')}</Text>
@@ -813,10 +790,8 @@ export default function EmergencyTabScreen() {
           </>
         )}
 
-        {/* ── COMPLETE: quorum success card ─────────────────────────────── */}
         {phase === 'complete' && (
           <>
-            {/* Success notification */}
             <View style={[styles.successCard]}>
               <View style={styles.successIconWrap}>
                 <Feather name="check-circle" size={26} color={c.green} />
@@ -827,7 +802,6 @@ export default function EmergencyTabScreen() {
               </View>
             </View>
 
-            {/* Guardian votes final state */}
             {voteStatus && voteStatus.decisions.length > 0 && (
               <View style={styles.guardiansBlock}>
                 <View style={styles.guardiansBlockHeader}>
@@ -874,7 +848,6 @@ export default function EmergencyTabScreen() {
               </View>
             )}
 
-            {/* OTP request */}
             {!otpSent && !vaultUnlocked && (
               <TouchableOpacity
                 style={[styles.ctaBtn, styles.ctaBtnGreen, { opacity: otpLoading ? 0.6 : 1 }]}
@@ -888,7 +861,6 @@ export default function EmergencyTabScreen() {
               </TouchableOpacity>
             )}
 
-            {/* OTP input */}
             {otpSent && !vaultUnlocked && (
               <>
                 <View style={[styles.phaseCard, { borderColor: 'rgba(212,175,55,0.32)', backgroundColor: 'rgba(212,175,55,0.07)' }]}>
@@ -933,7 +905,6 @@ export default function EmergencyTabScreen() {
               </>
             )}
 
-            {/* Vault unlocked */}
             {vaultUnlocked && (
               <>
                 <View style={[styles.phaseCard, { borderColor: 'rgba(34,197,94,0.40)', backgroundColor: 'rgba(34,197,94,0.09)', alignItems: 'center', gap: 12 }]}>
@@ -953,7 +924,6 @@ export default function EmergencyTabScreen() {
               </>
             )}
 
-            {/* Divider + receive vault */}
             {!vaultUnlocked && (
               <>
                 <View style={styles.divider}>
@@ -978,7 +948,6 @@ export default function EmergencyTabScreen() {
           </>
         )}
 
-        {/* Idle: receive vault + divider */}
         {phase === 'idle' && (
           <>
             <View style={styles.divider}>
@@ -1001,7 +970,6 @@ export default function EmergencyTabScreen() {
           </>
         )}
 
-        {/* Role toggle */}
         <TouchableOpacity onPress={handleToggleRole} activeOpacity={0.7} style={styles.resetRoleBtn}>
           <Feather name="refresh-ccw" size={12} color={c.textMuted} />
           <Text style={styles.resetRoleText}>{t('emergency.changeRole')}</Text>
@@ -1013,7 +981,7 @@ export default function EmergencyTabScreen() {
         onClose={() => setShowSetupModal(false)}
         onConfirm={handleBeneficiaryConfirm}
       />
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -1021,7 +989,6 @@ export default function EmergencyTabScreen() {
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: c.background },
 
-  // Owner view
   ownerScrollContent: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16 },
   infoCard: {
     marginHorizontal: 8, padding: 28, borderRadius: 24, width: '100%',
@@ -1055,7 +1022,6 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   setBeneficiaryTitle: { fontSize: 14, fontWeight: '700', color: c.red, fontFamily: 'Poppins_700Bold' },
   setBeneficiarySub: { fontSize: 11, color: c.textSecondary, fontFamily: 'Poppins_400Regular', marginTop: 2 },
 
-  // Beneficiary header
   benefHeader: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 20, paddingVertical: 12,
@@ -1071,7 +1037,6 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   activeDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: c.red },
   beneficiaryBadgeText: { fontSize: 11, color: c.red, fontFamily: 'Poppins_600SemiBold' },
 
-  // Toast
   toastBanner: {
     marginHorizontal: 20, marginBottom: 6,
     paddingVertical: 10, paddingHorizontal: 16,
@@ -1079,10 +1044,8 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   },
   toastText: { fontSize: 12, fontFamily: 'Poppins_400Regular', textAlign: 'center' },
 
-  // Scroll content
   benefScrollContent: { paddingHorizontal: 20, paddingTop: 4, gap: 14 },
 
-  // Owner strip
   ownerStrip: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     backgroundColor: 'rgba(212,175,55,0.07)', borderWidth: 1,
@@ -1108,7 +1071,6 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   },
   ownerStripBadgeText: { fontSize: 9, color: '#D4AF37', fontFamily: 'Poppins_600SemiBold' },
 
-  // Countdown (awaiting_owner)
   countdownBox: {
     borderWidth: 1, borderRadius: 20, paddingVertical: 20, paddingHorizontal: 32,
     alignItems: 'center', gap: 4, backgroundColor: 'rgba(0,0,0,0.25)',
@@ -1127,7 +1089,6 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     fontSize: 12, fontFamily: 'Poppins_400Regular', flex: 1, lineHeight: 18,
   },
 
-  // Voting started banner
   votingStartedBanner: {
     borderWidth: 1, borderRadius: 16, padding: 20,
     borderColor: 'rgba(212,175,55,0.35)', backgroundColor: 'rgba(212,175,55,0.07)',
@@ -1146,14 +1107,12 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     textAlign: 'center', lineHeight: 19,
   },
 
-  // Phase cards
   phaseCard: { borderWidth: 1, borderRadius: 16, padding: 18, gap: 10 },
   phaseRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   phaseDot: { width: 8, height: 8, borderRadius: 4 },
   phaseTitle: { fontSize: 15, fontWeight: '700', color: c.text, fontFamily: 'Poppins_700Bold', flex: 1 },
   phaseDesc: { fontSize: 13, color: c.textSecondary, fontFamily: 'Poppins_400Regular', lineHeight: 20 },
 
-  // Tally
   tallyRow: { flexDirection: 'row', alignItems: 'baseline', gap: 2 },
   tallyBig: { fontSize: 30, fontWeight: '700', fontFamily: 'Poppins_700Bold' },
   tallySlash: { fontSize: 16, color: c.textMuted, fontFamily: 'Poppins_400Regular' },
@@ -1161,11 +1120,9 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   tallyPill: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2, borderWidth: 1 },
   tallyPillText: { fontSize: 10, fontFamily: 'Poppins_600SemiBold' },
 
-  // Poll indicator
   pollRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
   pollText: { fontSize: 10, color: c.textMuted, fontFamily: 'Poppins_400Regular' },
 
-  // Guardians block
   guardiansBlock: {
     backgroundColor: 'rgba(255,255,255,0.03)', borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.09)', borderRadius: 14, overflow: 'hidden',
@@ -1191,7 +1148,6 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   },
   statusPillText: { fontSize: 10, fontFamily: 'Poppins_600SemiBold' },
 
-  // CTA buttons
   ctaBtn: {
     width: '100%', borderRadius: 14, paddingVertical: 18,
     alignItems: 'center', justifyContent: 'center',
@@ -1201,7 +1157,6 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   ctaBtnGold: { backgroundColor: '#D4AF37' },
   ctaBtnText: { fontSize: 16, fontWeight: '700', color: '#fff', fontFamily: 'Poppins_700Bold', letterSpacing: 0.3 },
 
-  // Warn
   warnBox: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     backgroundColor: 'rgba(249,115,22,0.10)', borderRadius: 10,
@@ -1210,11 +1165,9 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   },
   warnText: { fontSize: 12, color: c.orange, fontFamily: 'Poppins_400Regular', flex: 1 },
 
-  // Resend link
   resendLink: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', paddingVertical: 6 },
   resendLinkText: { fontSize: 12, color: c.textMuted, fontFamily: 'Poppins_400Regular' },
 
-  // Success card
   successCard: {
     flexDirection: 'row', alignItems: 'flex-start', gap: 14,
     backgroundColor: 'rgba(34,197,94,0.09)', borderWidth: 1,
@@ -1231,7 +1184,6 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
 
-  // OTP
   otpBlock: {
     width: '100%', backgroundColor: 'rgba(212,175,55,0.06)',
     borderRadius: 14, borderWidth: 1, borderColor: 'rgba(212,175,55,0.28)',
@@ -1243,7 +1195,6 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     letterSpacing: 10, textAlign: 'center',
   },
 
-  // Receive vault
   divider: { flexDirection: 'row', alignItems: 'center', gap: 12, width: '100%' },
   dividerLine: { flex: 1, height: 1, backgroundColor: c.separator },
   dividerText: { fontSize: 11, color: c.textMuted, fontFamily: 'Poppins_400Regular' },
@@ -1260,11 +1211,9 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   receiveBtnTitle: { fontSize: 14, fontWeight: '700', color: c.text, fontFamily: 'Poppins_700Bold' },
   receiveBtnSub: { fontSize: 11, color: c.textSecondary, fontFamily: 'Poppins_400Regular', marginTop: 2 },
 
-  // Role toggle
   resetRoleBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'center', paddingVertical: 8 },
   resetRoleText: { fontSize: 11, color: c.textMuted, fontFamily: 'Poppins_400Regular' },
 
-  // Modal
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
   modalSheet: {
     backgroundColor: '#0F172A', borderTopLeftRadius: 28, borderTopRightRadius: 28,

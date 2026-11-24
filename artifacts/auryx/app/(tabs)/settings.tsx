@@ -22,6 +22,7 @@ import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import * as SecureStore from 'expo-secure-store'; // ← إضافة جديدة
 import Purchases from 'react-native-purchases';
+import { useAuth as useClerkAuth, useUser } from '@clerk/expo'; // ← الإصلاح 1 + حذف الحساب
 import { GlassCard } from '@/components/GlassCard';
 import { useAuth } from '@/contexts/AuthContext';
 import { useVault } from '@/contexts/VaultContext';
@@ -31,6 +32,7 @@ import { ScreenGlow } from '@/components/shared/ScreenGlow';
 import { getStealthMode, saveStealthMode } from '@/utils/stealthStore';
 import { usePremiumGuard } from '@/hooks/usePremiumGuard';
 import { setRecoveryEmail, verifyRecoveryOtp } from '@/utils/emailApi';
+import { deleteAccountOnServer } from '@/utils/accountApi'; // ← حذف الحساب
 
 const RECOVERY_EMAIL_LOCAL_KEY = 'auryx_recovery_email_local'; // ← إضافة جديدة
 
@@ -373,7 +375,6 @@ function ChangePinModal({
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
       <View style={styles.modalOverlay}>
         <View style={styles.modalSheet}>
-          <View style={styles.modalHandle} />
           <View style={styles.changePinHeader}>
             <View style={{ flex: 1 }}>
               <Text style={styles.modalTitle}>{title}</Text>
@@ -758,6 +759,82 @@ function ConfirmModal({ visible, title, message, confirmLabel, confirmColor = '#
   );
 }
 
+/* ─── Delete Account PIN Modal (طبقة إثبات الهوية) ─── */
+function DeletePinModal({
+  visible, onClose, onSubmit, busy,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  onSubmit: (pin: string) => Promise<boolean>;
+  busy: boolean;
+}) {
+  const { t } = useLanguage();
+  const { colors: tc } = useTheme();
+  const styles = useMemo(() => makeStyles(tc), [tc]);
+  const [pin, setPin] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (visible) { setPin(''); setError(''); }
+  }, [visible]);
+
+  const handleConfirm = async () => {
+    if (pin.length < 4) {
+      setError(t('settings.changePinErrCurrent') || 'أدخل رمز الدخول الحالي');
+      return;
+    }
+    setError('');
+    const ok = await onSubmit(pin);
+    if (!ok) {
+      setError(t('settings.changePinErrIncorrect') || 'رمز الدخول غير صحيح');
+      setPin('');
+    }
+  };
+
+  return (
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHandle} />
+            <Text style={styles.modalTitle}>{t('settings.deleteAccountPinTitle') || 'تأكيد الهوية'}</Text>
+            <Text style={styles.modalSubtitle}>
+              {t('settings.deleteAccountPinSub') || 'أدخل رمز دخولك الحالي للمتابعة. بدون الرمز الصحيح لا يتم أي حذف.'}
+            </Text>
+            <TextInput
+              style={styles.pinInput}
+              placeholder={t('settings.pinPlaceholderCurrent') || 'رمز الدخول الحالي'}
+              placeholderTextColor={tc.textMuted}
+              value={pin}
+              onChangeText={(v) => { setPin(v); setError(''); }}
+              keyboardType="numeric"
+              secureTextEntry
+              maxLength={8}
+              autoFocus
+              autoCorrect={false}
+              autoComplete="off"
+              spellCheck={false}
+            />
+            {error ? <Text style={styles.errorText}>{error}</Text> : null}
+            <View style={styles.modalActions}>
+              <TouchableOpacity style={styles.modalCancel} onPress={onClose} disabled={busy}>
+                <Text style={styles.modalCancelText}>{t('common.cancel')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.modalConfirm} onPress={handleConfirm} disabled={busy}>
+                <LinearGradient colors={['#EF4444', '#B91C1C']} style={styles.modalConfirmGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
+                  <Text style={styles.modalConfirmText}>
+                    {busy ? (t('common.loading') || 'جارٍ الحذف…') : (t('settings.deleteAccountConfirm') || 'تأكيد الحذف')}
+                  </Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
 /* ─── Settings Screen ─── */
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
@@ -768,6 +845,8 @@ export default function SettingsScreen() {
     biometricsEnabled, biometricsAvailable, enableBiometrics, disableBiometrics,
     setupDecoyPin, changePin, verifyPin,
   } = useAuth();
+  const { signOut } = useClerkAuth(); // ← الإصلاح 1
+  const { user } = useUser(); // ← حذف الحساب
   const { items, auditLog, guardians, legacy, encryptData, updateLegacy } = useVault();
   const { checkAndGate } = usePremiumGuard();
 
@@ -796,6 +875,9 @@ export default function SettingsScreen() {
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [showWipeConfirm, setShowWipeConfirm] = useState(false);
   const [showEditProfile, setShowEditProfile] = useState(false);
+  const [showDeleteAccountConfirm, setShowDeleteAccountConfirm] = useState(false); // ← تحذير الحذف
+  const [showDeletePinModal, setShowDeletePinModal] = useState(false); // ← طبقة PIN
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const tabBarHeight = 60 + (Platform.OS === 'web' ? 34 : insets.bottom);
 
@@ -871,10 +953,12 @@ export default function SettingsScreen() {
     }
   };
 
-  const handleLogoutConfirmed = () => {
+  // ← الإصلاح 1: خروج حقيقي من Clerk → التوجيه يرجع لشاشة تسجيل الدخول
+  const handleLogoutConfirmed = async () => {
     try {
       setShowLogoutConfirm(false);
       if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      await signOut();
       lock();
     } catch (err) {
       console.warn('[auryx][settings] handleLogoutConfirmed error:', err);
@@ -891,6 +975,41 @@ export default function SettingsScreen() {
       console.warn('[auryx][settings] handleWipeConfirmed error:', err);
       Alert.alert(t('settings.genericErrorTitle'), t('settings.genericErrorMsg'));
     }
+  };
+
+  // ← نواة حذف الحساب: خادم → مسح محلي → حذف Clerk. RevenueCat/المتجر لا يُمَسّان.
+  const performAccountDeletion = async () => {
+    if (isDeleting) return;
+    setIsDeleting(true);
+    try {
+      if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      const serverRes = await deleteAccountOnServer();
+      if (!serverRes.success) {
+        Alert.alert(t('settings.genericErrorTitle'), serverRes.error || t('settings.genericErrorMsg'));
+        return;
+      }
+      await wipeAll();
+      try {
+        await user?.delete();
+      } catch (err) {
+        console.warn('[auryx][settings] clerk user delete failed:', err);
+      }
+      lock();
+    } catch (err) {
+      console.warn('[auryx][settings] performAccountDeletion error:', err);
+      Alert.alert(t('settings.genericErrorTitle'), t('settings.genericErrorMsg'));
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  // ← طبقة إثبات الهوية: PIN الحالي قبل أي حذف
+  const handleDeletePinSubmit = async (pin: string): Promise<boolean> => {
+    const ok = await verifyPin(pin);
+    if (!ok) return false;
+    setShowDeletePinModal(false);
+    await performAccountDeletion();
+    return true;
   };
 
   const toggleLanguage = () => {
@@ -1244,6 +1363,16 @@ export default function SettingsScreen() {
             isDanger
             onPress={() => setShowWipeConfirm(true)}
           />
+          <View style={styles.rowDivider} />
+          {/* ← حذف الحساب نهائيًا */}
+          <SettingRow
+            icon="user-x"
+            iconColor={tc.red}
+            title={t('settings.deleteAccount') || 'حذف الحساب نهائيًا'}
+            subtitle={t('settings.deleteAccountSub') || 'يحذف كل بياناتك من الخوادم ومن Clerk ومن جهازك. لا يمكن التراجع.'}
+            isDanger
+            onPress={() => setShowDeleteAccountConfirm(true)}
+          />
         </GlassCard>
 
         <Text style={styles.version}>{t('settings.appVersion')}</Text>
@@ -1319,6 +1448,31 @@ export default function SettingsScreen() {
         confirmColor={tc.red}
         onConfirm={handleWipeConfirmed}
         onCancel={() => setShowWipeConfirm(false)}
+      />
+
+      {/* ← تحذير الحذف: عند التأكيد ينتقل لطبقة PIN */}
+      <ConfirmModal
+        visible={showDeleteAccountConfirm}
+        title={t('settings.deleteAccount') || 'حذف الحساب نهائيًا'}
+        message={
+          t('settings.deleteAccountMessage') ||
+          'سيتم حذف: خزنتك ووسائطك وأوصياؤك وإرثك الرقمي وسجل عملياتك من هذا الجهاز، وجميع صفوف حسابك من خوادمنا، وحسابك من Clerk. اشتراك المتجر (Google Play/Apple) لا يُلغى هنا ويمكن استعادته لاحقًا. هذا الإجراء لا يمكن التراجع عنه.'
+        }
+        confirmLabel={t('settings.deleteAccountContinue') || 'متابعة'}
+        confirmColor={tc.red}
+        onConfirm={() => {
+          setShowDeleteAccountConfirm(false);
+          setShowDeletePinModal(true);
+        }}
+        onCancel={() => setShowDeleteAccountConfirm(false)}
+      />
+
+      {/* ← طبقة إثبات الهوية بالـ PIN قبل التنفيذ */}
+      <DeletePinModal
+        visible={showDeletePinModal}
+        onClose={() => setShowDeletePinModal(false)}
+        onSubmit={handleDeletePinSubmit}
+        busy={isDeleting}
       />
     </View>
   );
