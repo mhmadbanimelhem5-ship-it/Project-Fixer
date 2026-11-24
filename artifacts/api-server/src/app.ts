@@ -4,6 +4,7 @@ import helmet from "helmet";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import cronRouter from "./routes/cron"; 
+import accountRouter from "./routes/account"; // ← حذف الحساب
 import { logger } from "./lib/logger";
 import { generalLimiter } from "./middleware/rateLimit";
 import { clerkMiddleware } from "@clerk/express";
@@ -76,6 +77,7 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use("/api/", generalLimiter);
 app.use("/api/cron", cronRouter);
+app.use("/api/account", accountRouter); // ← حذف الحساب (خلف Clerk + generalLimiter تلقائيًا)
 
 app.use("/api", router);
 
