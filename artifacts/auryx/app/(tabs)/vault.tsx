@@ -224,8 +224,6 @@ function EditItemModal({ item, onClose }: { item: VaultItem | null; onClose: () 
   const [password, setPassword] = useState(item?.encryptedData?? '');
   const [showPw, setShowPw] = useState(false);
   // ⚠️ Hooks MUST all be called before any early return (Rules of Hooks).
-  // useTheme/useMemo were previously placed after `if (!item) return null`
-  // which caused a hook-count mismatch crash when item transitioned null→value.
   const { colors: tc } = useTheme();
   const styles = useMemo(() => makeStyles(tc), [tc]);
 
@@ -407,8 +405,6 @@ function MediaThumb({ item }: { item: VaultItem }) {
   const [failed, setFailed] = useState(false);
   const kind = item.mediaKind?? 'file';
 
-  // Decrypt the image preview. Driven only by item identity so a session wipe
-  // can never trigger a fresh decrypt with a still-present key.
   useEffect(() => {
     let active = true;
     if (kind === 'image' && item.mediaRef) {
@@ -419,8 +415,6 @@ function MediaThumb({ item }: { item: VaultItem }) {
     return () => { active = false; };
   }, [item.id]);
 
-  // Reset-only: drop the decrypted preview from state whenever the session is
-  // wiped (lock / logout / decoy). Never re-decrypts.
   useEffect(() => {
     setUri(null);
     setFailed(false);
@@ -471,8 +465,6 @@ function MediaCard({ item, onOpen, onLongPress }: {
   );
 }
 
-// Bottom sheet that appears on long-press of a media card.
-// Offers حذف (delete) and نقل إلى الجهاز (share-out / export).
 function MediaActionSheet({ item, onClose, onDelete, onShare }: {
   item: VaultItem | null;
   onClose: () => void;
@@ -489,7 +481,6 @@ function MediaActionSheet({ item, onClose, onDelete, onShare }: {
       <TouchableOpacity style={styles.actionOverlay} activeOpacity={1} onPress={onClose}>
         <View style={styles.actionSheet}>
           <View style={styles.actionHandle} />
-          {/* Item header */}
           <View style={styles.actionHeader}>
             <View style={[styles.actionKindIcon, { backgroundColor: `${color}20` }]}>
               <Feather name={MEDIA_ICON[kind] as any} size={20} color={color} />
@@ -497,7 +488,6 @@ function MediaActionSheet({ item, onClose, onDelete, onShare }: {
             <Text style={styles.actionItemName} numberOfLines={2}>{item.title}</Text>
           </View>
           <View style={styles.actionDivider} />
-          {/* Share / export — native only (expo-sharing unavailable on web) */}
           {Platform.OS!== 'web' && (
             <TouchableOpacity
               style={styles.actionRow}
@@ -511,7 +501,6 @@ function MediaActionSheet({ item, onClose, onDelete, onShare }: {
               <Feather name="chevron-right" size={14} color={tc.textMuted} style={{ marginLeft: 'auto' }} />
             </TouchableOpacity>
           )}
-          {/* Delete */}
           <TouchableOpacity
             style={styles.actionRow}
             activeOpacity={0.75}
@@ -523,7 +512,6 @@ function MediaActionSheet({ item, onClose, onDelete, onShare }: {
             <Text style={[styles.actionLabel, { color: tc.red }]}>حذف</Text>
             <Feather name="chevron-right" size={14} color={tc.red} style={{ marginLeft: 'auto', opacity: 0.5 }} />
           </TouchableOpacity>
-          {/* Cancel */}
           <TouchableOpacity style={styles.actionCancel} activeOpacity={0.75} onPress={onClose}>
             <Text style={styles.actionCancelText}>إلغاء</Text>
           </TouchableOpacity>
@@ -580,8 +568,6 @@ function MediaViewerModal({ item, onClose, onDelete }: { item: VaultItem | null;
     return () => { active = false; };
   }, [item?.id]);
 
-  // Belt-and-suspenders: wipe decrypted temp files if the viewer unmounts
-  // (e.g. an auto-lock unmounts the tree) without an explicit close.
   useEffect(() => () => { clearMediaTemp(); }, []);
 
   const handleClose = () => {
@@ -721,16 +707,13 @@ function MediaSection({ items, decoyMode, busy, onAdd, onOpen, onLongPress }: {
 
 export default function VaultScreen() {
   const insets = useSafeAreaInsets();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const isAr = (language ?? 'ar').startsWith('ar');
   const { items, getItemsByCategory, removeItem, getWeakItemsCount, addMediaItem, shareMedia, decoyMode, mediaSessionVersion } = useVault();
   const { checkAndGate } = usePremiumGuard();
 
-  // Memoised per-category counts so CATEGORIES.map() in the orb grid never
-  // triggers 6 separate array filters on every render.
   const categoryCounts = useMemo(
     () => Object.fromEntries(CATEGORIES.map(c => [c.key, getItemsByCategory(c.key).length])),
-    // items changes identity on every vault mutation — that is the only signal
-    // we need; getItemsByCategory is a stable useCallback in VaultContext.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [items],
   );
@@ -743,8 +726,10 @@ export default function VaultScreen() {
   const [busy, setBusy] = useState(false);
   const [lpItem, setLpItem] = useState<VaultItem | null>(null);
 
-  // Lightweight in-app toast for delete success/error feedback (cross-platform:
-  // ToastAndroid is Android-only, so we roll our own fading banner).
+  // ← البحث الحي
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
+
   const [toast, setToast] = useState<{ msg: string; error?: boolean } | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const toastOpacity = useRef(new Animated.Value(0)).current;
@@ -760,9 +745,6 @@ export default function VaultScreen() {
   }, [toastOpacity]);
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
-  // Close the media viewer when the session is wiped (lock / logout / decoy)
-  // so an open viewer can't keep pointing at real decrypted media. Skip the
-  // initial mount (version 0) so we don't fight normal open/close.
   useEffect(() => {
     if (mediaSessionVersion === 0) return;
     setMediaViewItem(null);
@@ -771,18 +753,28 @@ export default function VaultScreen() {
   const weakCount = getWeakItemsCount();
   const displayItems = selectedCat? getItemsByCategory(selectedCat) : items;
 
-  // Premium-gated opener for the "add secret" form.
-  // Below the free cap anyone passes; at/above the cap the guard decides.
+  // ← فلترة البحث فوق العناصر المفكوكة في الذاكرة (محلي بالكامل)
+  const trimmedQuery = query.trim().toLowerCase();
+  const searching = searchOpen && trimmedQuery.length > 0;
+  const searchResults = useMemo(() => {
+    if (!trimmedQuery) return [];
+    return items.filter(it =>
+      (it.title ?? '').toLowerCase().includes(trimmedQuery) ||
+      (it.subtitle ?? '').toLowerCase().includes(trimmedQuery) ||
+      (it.fileName ?? '').toLowerCase().includes(trimmedQuery) ||
+      (it.tags ?? []).some(tag => tag.toLowerCase().includes(trimmedQuery))
+    );
+  }, [items, trimmedQuery]);
+
   const handleOpenAdd = async () => {
     if (items.length >= FREE_SECRETS_LIMIT) {
       const allowed = await checkAndGate('secrets_limit');
-      if (!allowed) return; // Paywall opened (or still loading) — stop here
+      if (!allowed) return;
     }
     setShowAdd(true);
   };
 
   const handleAddMedia = async (kind: MediaKind) => {
-    // Media counts toward the same free cap — gate before opening the picker
     if (items.length >= FREE_SECRETS_LIMIT) {
       const allowed = await checkAndGate('secrets_limit');
       if (!allowed) return;
@@ -806,11 +798,6 @@ export default function VaultScreen() {
     }
   };
 
-  // Open the in-app confirmation modal. NOTE: React Native's Alert.alert with
-  // multiple buttons is a NO-OP on React Native Web (no dialog appears and the
-  // button callbacks never fire), which is why the delete button "did nothing"
-  // in the web preview. The confirm step MUST be a real in-app Modal so it works
-  // on web + native AND can render the Arabic نعم / لا buttons.
   const handleDelete = (id: string) => setConfirmId(id);
 
   const handleLpShare = useCallback(async (item: VaultItem) => {
@@ -837,6 +824,58 @@ export default function VaultScreen() {
 
   const { colors: tc } = useTheme();
   const styles = useMemo(() => makeStyles(tc), [tc]);
+
+  // بطاقة عنصر موحّدة تُستخدم في القائمة العادية وفي نتائج البحث
+  const renderItemCard = (item: VaultItem) => {
+    const cat = getCatConfig(item.category);
+    const isMedia = item.category === 'media';
+    return (
+      <GlassCard key={item.id} style={styles.itemCard} padding={14}>
+        <View style={styles.itemRow}>
+          <View style={[styles.itemIconWrap, { backgroundColor: `${cat.color}20` }]}>
+            <Feather name={cat.icon as any} size={18} color={cat.color} />
+          </View>
+          <View style={styles.itemInfo}>
+            <Text style={styles.itemTitle}>{item.title}</Text>
+            {item.subtitle? <Text style={styles.itemSubtitle}>{item.subtitle}</Text> : null}
+            {item.strength && (
+              <View style={[styles.strengthDot, { backgroundColor: STRENGTH_COLORS[item.strength] }]} />
+            )}
+          </View>
+          <View style={styles.itemActions}>
+            <TouchableOpacity
+              style={styles.itemActionBtn}
+              onPress={() => {
+                if (Platform.OS!== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                if (isMedia) setMediaViewItem(item);
+                else setViewItem(item);
+              }}
+            >
+              <Feather name="eye" size={14} color={tc.blue} />
+            </TouchableOpacity>
+            {!isMedia && (
+              <TouchableOpacity
+                style={styles.itemActionBtn}
+                onPress={() => {
+                  if (Platform.OS!== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setEditItem(item);
+                }}
+              >
+                <Feather name="edit-2" size={14} color={tc.gold} />
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              style={styles.itemActionBtn}
+              onPress={() => handleDelete(item.id)}
+            >
+              <Feather name="trash-2" size={14} color={tc.red} />
+            </TouchableOpacity>
+          </View>
+        </View>
+      </GlassCard>
+    );
+  };
+
   return (
     <View style={[styles.container, { backgroundColor: tc.background }]}>
       <ScreenGlow color="#D4AF37" icon="lock" />
@@ -844,8 +883,15 @@ export default function VaultScreen() {
       <View style={[styles.header, { paddingTop: insets.top + (Platform.OS === 'web'? 67 : 0) }]}>
         <Text style={styles.headerTitle}>{t('vault.title')}</Text>
         <View style={styles.headerRight}>
-          <TouchableOpacity style={styles.headerBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-            <Feather name="search" size={18} color={tc.textSecondary} />
+          <TouchableOpacity
+            style={[styles.headerBtn, searchOpen && { backgroundColor: tc.goldGlass, borderColor: 'rgba(212,175,55,0.30)' }]}
+            onPress={() => {
+              if (searchOpen) { setSearchOpen(false); setQuery(''); }
+              else setSearchOpen(true);
+            }}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <Feather name="search" size={18} color={searchOpen ? tc.gold : tc.textSecondary} />
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.headerBtn, { backgroundColor: tc.goldGlass, borderColor: 'rgba(212,175,55,0.30)' }]}
@@ -857,136 +903,139 @@ export default function VaultScreen() {
         </View>
       </View>
 
+      {/* ← شريط البحث */}
+      {searchOpen && (
+        <View style={styles.searchRow}>
+          <Feather name="search" size={16} color={tc.textMuted} />
+          <TextInput
+            style={styles.searchInput}
+            value={query}
+            onChangeText={setQuery}
+            placeholder={isAr ? 'ابحث في خزنتك…' : 'Search your vault…'}
+            placeholderTextColor={tc.textMuted}
+            autoFocus
+            autoCorrect={false}
+            autoCapitalize="none"
+            returnKeyType="search"
+          />
+          {query.length > 0 && (
+            <TouchableOpacity onPress={() => setQuery('')} hitSlop={8}>
+              <Feather name="x-circle" size={16} color={tc.textMuted} />
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity onPress={() => { setSearchOpen(false); setQuery(''); }} hitSlop={8}>
+            <Feather name="x" size={18} color={tc.textSecondary} />
+          </TouchableOpacity>
+        </View>
+      )}
+
       <ScrollView showsVerticalScrollIndicator={false} removeClippedSubviews={true} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight + 20 }]}>
 
-        {/* Hexagonal Category Orbits */}
-        <View style={styles.orbSection}>
-          <View style={styles.orbCenter}>
-            <Svg width={240} height={240} style={StyleSheet.absoluteFill}>
-              <Defs>
-                <SvgLinearGradient id="orbGrad" x1="0" y1="0" x2="1" y2="1">
-                  <Stop offset="0" stopColor="#D4AF37" stopOpacity="0.3" />
-                  <Stop offset="1" stopColor="#8B5CF6" stopOpacity="0.3" />
-                </SvgLinearGradient>
-              </Defs>
-              <Circle cx={120} cy={120} r={100} fill="none" stroke="url(#orbGrad)" strokeWidth={1} strokeDasharray="4 6" />
-              <Circle cx={120} cy={120} r={60} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth={1} />
-            </Svg>
-            <View style={styles.orbCenterHex}>
-              <Feather name="shield" size={28} color={tc.gold} />
-              <Text style={styles.orbCenterText}>{items.length}</Text>
-              <Text style={styles.orbCenterLabel}>items</Text>
+        {!searching && (
+          <>
+            {/* Hexagonal Category Orbits */}
+            <View style={styles.orbSection}>
+              <View style={styles.orbCenter}>
+                <Svg width={240} height={240} style={StyleSheet.absoluteFill}>
+                  <Defs>
+                    <SvgLinearGradient id="orbGrad" x1="0" y1="0" x2="1" y2="1">
+                      <Stop offset="0" stopColor="#D4AF37" stopOpacity="0.3" />
+                      <Stop offset="1" stopColor="#8B5CF6" stopOpacity="0.3" />
+                    </SvgLinearGradient>
+                  </Defs>
+                  <Circle cx={120} cy={120} r={100} fill="none" stroke="url(#orbGrad)" strokeWidth={1} strokeDasharray="4 6" />
+                  <Circle cx={120} cy={120} r={60} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth={1} />
+                </Svg>
+                <View style={styles.orbCenterHex}>
+                  <Feather name="shield" size={28} color={tc.gold} />
+                  <Text style={styles.orbCenterText}>{items.length}</Text>
+                  <Text style={styles.orbCenterLabel}>items</Text>
+                </View>
+                {CATEGORIES.map(cat => (
+                  <CategoryOrb
+                    key={cat.key}
+                    config={cat}
+                    count={categoryCounts[cat.key]?? 0}
+                    selected={selectedCat === cat.key}
+                    onPress={() => setSelectedCat(selectedCat === cat.key? null : cat.key)}
+                  />
+                ))}
+              </View>
             </View>
-            {CATEGORIES.map(cat => (
-              <CategoryOrb
-                key={cat.key}
-                config={cat}
-                count={categoryCounts[cat.key]?? 0}
-                selected={selectedCat === cat.key}
-                onPress={() => setSelectedCat(selectedCat === cat.key? null : cat.key)}
-              />
-            ))}
-          </View>
-        </View>
 
-        {/* Smart Suggestions */}
-        {weakCount > 0 && (
-          <GlassCard style={styles.suggestCard} variant="gold" padding={14}>
-            <View style={styles.suggestRow}>
-              <View style={styles.suggestIcon}>
-                <Feather name="alert-triangle" size={16} color={tc.gold} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.suggestTitle}>{t('vault.smartSuggestions')}</Text>
-                <Text style={styles.suggestSubtitle}>{weakCount} weak password{weakCount > 1? 's' : ''} found — tap to review</Text>
-              </View>
-              <Feather name="chevron-right" size={16} color={tc.gold} />
-            </View>
-          </GlassCard>
+            {/* Smart Suggestions */}
+            {weakCount > 0 && (
+              <GlassCard style={styles.suggestCard} variant="gold" padding={14}>
+                <View style={styles.suggestRow}>
+                  <View style={styles.suggestIcon}>
+                    <Feather name="alert-triangle" size={16} color={tc.gold} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.suggestTitle}>{t('vault.smartSuggestions')}</Text>
+                    <Text style={styles.suggestSubtitle}>{weakCount} weak password{weakCount > 1? 's' : ''} found — tap to review</Text>
+                  </View>
+                  <Feather name="chevron-right" size={16} color={tc.gold} />
+                </View>
+              </GlassCard>
+            )}
+          </>
         )}
 
-        {/* Items List */}
+        {/* Items List / Search results */}
         <View style={styles.itemsSection}>
-          {selectedCat && (
-            <View style={styles.filterHeader}>
-              <Text style={styles.filterTitle}>{t(`vault.${selectedCat}`)}</Text>
-              <TouchableOpacity onPress={() => setSelectedCat(null)}>
-                <Feather name="x" size={16} color={tc.textSecondary} />
-              </TouchableOpacity>
-            </View>
-          )}
-
-          {selectedCat === 'media'? (
-            <MediaSection
-              items={displayItems}
-              decoyMode={decoyMode}
-              busy={busy}
-              onAdd={handleAddMedia}
-              onOpen={(it) => {
-                if (Platform.OS!== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                setMediaViewItem(it);
-              }}
-              onLongPress={(it) => setLpItem(it)}
-            />
-          ) : displayItems.length === 0? (
-            <View style={styles.emptyState}>
-              <Feather name="shield-off" size={40} color={tc.textMuted} />
-              <Text style={styles.emptyText}>{t('vault.noItems')}</Text>
-              <Text style={styles.emptySubtext}>{t('vault.addFirstItem')}</Text>
-            </View>
+          {searching ? (
+            <>
+              <View style={styles.filterHeader}>
+                <Text style={styles.filterTitle}>
+                  {isAr ? `نتائج البحث (${searchResults.length})` : `Search results (${searchResults.length})`}
+                </Text>
+                <TouchableOpacity onPress={() => setQuery('')}>
+                  <Feather name="x" size={16} color={tc.textSecondary} />
+                </TouchableOpacity>
+              </View>
+              {searchResults.length === 0 ? (
+                <View style={styles.emptyState}>
+                  <Feather name="search" size={40} color={tc.textMuted} />
+                  <Text style={styles.emptyText}>{isAr ? 'لا توجد نتائج مطابقة' : 'No matching results'}</Text>
+                  <Text style={styles.emptySubtext}>{isAr ? 'جرّب كلمة أخرى' : 'Try a different keyword'}</Text>
+                </View>
+              ) : (
+                searchResults.map(item => renderItemCard(item))
+              )}
+            </>
           ) : (
-            displayItems.map(item => {
-              const cat = getCatConfig(item.category);
-              const isMedia = item.category === 'media';
-              return (
-                <GlassCard key={item.id} style={styles.itemCard} padding={14}>
-                  <View style={styles.itemRow}>
-                    <View style={[styles.itemIconWrap, { backgroundColor: `${cat.color}20` }]}>
-                      <Feather name={cat.icon as any} size={18} color={cat.color} />
-                    </View>
-                    <View style={styles.itemInfo}>
-                      <Text style={styles.itemTitle}>{item.title}</Text>
-                      {item.subtitle? <Text style={styles.itemSubtitle}>{item.subtitle}</Text> : null}
-                      {item.strength && (
-                        <View style={[styles.strengthDot, { backgroundColor: STRENGTH_COLORS[item.strength] }]} />
-                      )}
-                    </View>
-                    <View style={styles.itemActions}>
-                      {/* Eye — view secret / media */}
-                      <TouchableOpacity
-                        style={styles.itemActionBtn}
-                        onPress={() => {
-                          if (Platform.OS!== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                          if (isMedia) setMediaViewItem(item);
-                          else setViewItem(item);
-                        }}
-                      >
-                        <Feather name="eye" size={14} color={tc.blue} />
-                      </TouchableOpacity>
-                      {/* Edit — not for media */}
-                      {!isMedia && (
-                        <TouchableOpacity
-                          style={styles.itemActionBtn}
-                          onPress={() => {
-                            if (Platform.OS!== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                            setEditItem(item);
-                          }}
-                        >
-                          <Feather name="edit-2" size={14} color={tc.gold} />
-                        </TouchableOpacity>
-                      )}
-                      {/* Delete */}
-                      <TouchableOpacity
-                        style={styles.itemActionBtn}
-                        onPress={() => handleDelete(item.id)}
-                      >
-                        <Feather name="trash-2" size={14} color={tc.red} />
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                </GlassCard>
-              );
-            })
+            <>
+              {selectedCat && (
+                <View style={styles.filterHeader}>
+                  <Text style={styles.filterTitle}>{t(`vault.${selectedCat}`)}</Text>
+                  <TouchableOpacity onPress={() => setSelectedCat(null)}>
+                    <Feather name="x" size={16} color={tc.textSecondary} />
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {selectedCat === 'media'? (
+                <MediaSection
+                  items={displayItems}
+                  decoyMode={decoyMode}
+                  busy={busy}
+                  onAdd={handleAddMedia}
+                  onOpen={(it) => {
+                    if (Platform.OS!== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    setMediaViewItem(it);
+                  }}
+                  onLongPress={(it) => setLpItem(it)}
+                />
+              ) : displayItems.length === 0? (
+                <View style={styles.emptyState}>
+                  <Feather name="shield-off" size={40} color={tc.textMuted} />
+                  <Text style={styles.emptyText}>{t('vault.noItems')}</Text>
+                  <Text style={styles.emptySubtext}>{t('vault.addFirstItem')}</Text>
+                </View>
+              ) : (
+                displayItems.map(item => renderItemCard(item))
+              )}
+            </>
           )}
         </View>
       </ScrollView>
@@ -1077,6 +1126,26 @@ const makeStyles = (tc: ThemeColors) => StyleSheet.create({
     borderWidth: 1, borderColor: tc.glassBorder,
     alignItems: 'center', justifyContent: 'center',
   },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginHorizontal: 20,
+    marginBottom: 12,
+    backgroundColor: tc.glass,
+    borderWidth: 1,
+    borderColor: tc.glassBorder,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  searchInput: {
+    flex: 1,
+    color: tc.text,
+    fontFamily: 'Poppins_400Regular',
+    fontSize: 14,
+    paddingVertical: 0,
+  },
   scrollContent: { paddingHorizontal: 20, paddingTop: 0 },
   orbSection: { alignItems: 'center', marginVertical: 16 },
   orbCenter: { width: 240, height: 240, alignItems: 'center', justifyContent: 'center' },
@@ -1161,7 +1230,7 @@ const makeStyles = (tc: ThemeColors) => StyleSheet.create({
   modalConfirmGrad: { paddingVertical: 14, alignItems: 'center' },
   modalConfirmText: { color: '#0A0F1E', fontWeight: '700', fontFamily: 'Poppins_700Bold', fontSize: 14 },
   editCatIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  /* Delete confirmation modal (cross-platform; Alert.alert buttons don't work on web) */
+  /* Delete confirmation modal */
   confirmOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.78)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32 },
   confirmCard: {
     width: '100%', maxWidth: 380,
@@ -1306,7 +1375,8 @@ const makeStyles = (tc: ThemeColors) => StyleSheet.create({
   viewerFileIcon: {
     width: 72, height: 72, borderRadius: 22,
     backgroundColor: 'rgba(249,115,22,0.15)',
-    alignItems: 'center', justifyContent: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   viewerFileName: { fontSize: 15, color: tc.text, fontFamily: 'Poppins_600SemiBold', textAlign: 'center' },
   viewerFileMeta: { fontSize: 12, color: tc.textSecondary, fontFamily: 'Poppins_400Regular' },

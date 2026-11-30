@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   Keyboard,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -14,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -72,69 +72,67 @@ function BeneficiarySetupModal({
           style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.7)' }]}
           onPress={() => { Keyboard.dismiss(); onClose(); }}
         />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={styles.modalSheet}>
-            <View style={styles.modalHandle} />
-            <ScrollView
-              contentContainerStyle={styles.modalScrollContent}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-              bounces={false}
-            >
-              <View style={styles.modalIconWrapper}>
-                <Feather name="user-check" size={28} color={c.red} />
-              </View>
-              <Text style={styles.modalTitle}>{t('emergency.beneficiaryModalTitle')}</Text>
-              <Text style={styles.modalDesc}>{t('emergency.beneficiaryModalDesc')}</Text>
+        <View style={styles.modalSheet}>
+          <View style={styles.modalHandle} />
+          <KeyboardAwareScrollView
+            contentContainerStyle={styles.modalScrollContent}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+          >
+            <View style={styles.modalIconWrapper}>
+              <Feather name="user-check" size={28} color={c.red} />
+            </View>
+            <Text style={styles.modalTitle}>{t('emergency.beneficiaryModalTitle')}</Text>
+            <Text style={styles.modalDesc}>{t('emergency.beneficiaryModalDesc')}</Text>
 
-              <View style={styles.inputWrapper}>
-                <Feather name="user" size={16} color={c.textMuted} style={{ marginLeft: 8 }} />
-                <TextInput
-                  style={styles.input}
-                  placeholder={t('emergency.ownerNamePlaceholder')}
-                  placeholderTextColor={c.textMuted}
-                  value={ownerName}
-                  onChangeText={setOwnerName}
-                  autoCapitalize="words"
-                  autoCorrect={false}
-                  returnKeyType="next"
-                />
-              </View>
+            <View style={styles.inputWrapper}>
+              <Feather name="user" size={16} color={c.textMuted} style={{ marginLeft: 8 }} />
+              <TextInput
+                style={styles.input}
+                placeholder={t('emergency.ownerNamePlaceholder')}
+                placeholderTextColor={c.textMuted}
+                value={ownerName}
+                onChangeText={setOwnerName}
+                autoCapitalize="words"
+                autoCorrect={false}
+                returnKeyType="next"
+              />
+            </View>
 
-              <View style={styles.inputWrapper}>
-                <Feather name="mail" size={16} color={c.textMuted} style={{ marginLeft: 8 }} />
-                <TextInput
-                  style={styles.input}
-                  placeholder={t('emergency.ownerEmailPlaceholder')}
-                  placeholderTextColor={c.textMuted}
-                  value={ownerEmail}
-                  onChangeText={setOwnerEmail}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  returnKeyType="done"
-                  onSubmitEditing={handleConfirm}
-                />
-              </View>
+            <View style={styles.inputWrapper}>
+              <Feather name="mail" size={16} color={c.textMuted} style={{ marginLeft: 8 }} />
+              <TextInput
+                style={styles.input}
+                placeholder={t('emergency.ownerEmailPlaceholder')}
+                placeholderTextColor={c.textMuted}
+                value={ownerEmail}
+                onChangeText={setOwnerEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="done"
+                onSubmitEditing={handleConfirm}
+              />
+            </View>
 
-              <View style={styles.modalHint}>
-                <Feather name="info" size={12} color={c.textMuted} />
-                <Text style={styles.modalHintText}>{t('emergency.localStorageHint')}</Text>
-              </View>
+            <View style={styles.modalHint}>
+              <Feather name="info" size={12} color={c.textMuted} />
+              <Text style={styles.modalHintText}>{t('emergency.localStorageHint')}</Text>
+            </View>
 
-              <View style={styles.modalActions}>
-                <TouchableOpacity style={styles.cancelBtn} onPress={onClose} activeOpacity={0.8}>
-                  <Text style={styles.cancelBtnText}>{t('common.cancel')}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.confirmBtn} onPress={handleConfirm} activeOpacity={0.85}>
-                  <LinearGradient colors={['#EF4444', '#B91C1C']} style={styles.confirmBtnGrad}>
-                    <Text style={styles.confirmBtnText}>{t('emergency.activateBtn')}</Text>
-                  </LinearGradient>
-                </TouchableOpacity>
-              </View>
-            </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
+            <View style={styles.modalActions}>
+              <TouchableOpacity style={styles.cancelBtn} onPress={onClose} activeOpacity={0.8}>
+                <Text style={styles.cancelBtnText}>{t('common.cancel')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.confirmBtn} onPress={handleConfirm} activeOpacity={0.85}>
+                <LinearGradient colors={['#EF4444', '#B91C1C']} style={styles.confirmBtnGrad}>
+                  <Text style={styles.confirmBtnText}>{t('emergency.activateBtn')}</Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            </View>
+          </KeyboardAwareScrollView>
+        </View>
       </View>
     </Modal>
   );
@@ -165,7 +163,6 @@ export default function EmergencyTabScreen() {
 
   const [showSetupModal, setShowSetupModal] = useState(false);
 
-  // ── Beneficiary vote flow state ──────────────────────────────────────────
   const [phase, setPhase] = useState<TabPhase>('idle');
   const [voteStatus, setVoteStatus] = useState<GuardianVoteStatus | null>(null);
   const [voteLoading, setVoteLoading] = useState(false);
@@ -175,7 +172,6 @@ export default function EmergencyTabScreen() {
   const [otpLoading, setOtpLoading] = useState(false);
   const [vaultUnlocked, setVaultUnlocked] = useState(false);
   const toastRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // countdown
   const [requestedAt, setRequestedAt] = useState<number | null>(null);
   const [countdown, setCountdown] = useState('');
 
@@ -445,23 +441,12 @@ export default function EmergencyTabScreen() {
     }
   };
 
-  // ← الإصلاح: KeyboardAvoidingView يغلّف محتوى الشاشة ليرفع الحقول فوق الكيبورد
-  const kavBehavior = Platform.OS === 'ios' ? 'padding' : 'height';
-
   // ── Owner (or guardian) view ──────────────────────────────────────────────
   if (!isBeneficiary) {
     return (
-      <KeyboardAvoidingView
-        style={[styles.container, { paddingTop: insets.top + (Platform.OS === 'web' ? 67 : 0) }]}
-        behavior={kavBehavior}
-        keyboardVerticalOffset={0}
-      >
+      <View style={[styles.container, { paddingTop: insets.top + (Platform.OS === 'web' ? 67 : 0) }]}>
         <ScreenGlow color="#EF4444" icon="zap" />
-        <ScrollView
-          contentContainerStyle={styles.ownerScrollContent}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
+        <ScrollView contentContainerStyle={styles.ownerScrollContent} showsVerticalScrollIndicator={false}>
           <View style={styles.infoCard}>
             <View style={styles.infoIconWrapper}>
               <Feather name="shield" size={40} color={c.purple} />
@@ -507,7 +492,7 @@ export default function EmergencyTabScreen() {
           onClose={() => setShowSetupModal(false)}
           onConfirm={handleBeneficiaryConfirm}
         />
-      </KeyboardAvoidingView>
+      </View>
     );
   }
 
@@ -515,14 +500,9 @@ export default function EmergencyTabScreen() {
   const quorumMet = (voteStatus?.quorumReached ?? false) || phase === 'complete';
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.container, { paddingTop: insets.top + (Platform.OS === 'web' ? 67 : 0) }]}
-      behavior={kavBehavior}
-      keyboardVerticalOffset={0}
-    >
+    <View style={[styles.container, { paddingTop: insets.top + (Platform.OS === 'web' ? 67 : 0) }]}>
       <ScreenGlow color="#EF4444" icon="zap" />
 
-      {/* Header */}
       <View style={styles.benefHeader}>
         <View style={styles.benefHeaderLeft}>
           <Feather name="shield" size={14} color={c.gold} />
@@ -534,19 +514,17 @@ export default function EmergencyTabScreen() {
         </View>
       </View>
 
-      {/* Toast */}
       {toast && (
         <View style={[styles.toastBanner, { backgroundColor: `${toast.color}15`, borderColor: `${toast.color}40` }]}>
           <Text style={[styles.toastText, { color: toast.color }]}>{toast.msg}</Text>
         </View>
       )}
 
-      <ScrollView
+      <KeyboardAwareScrollView
         contentContainerStyle={[styles.benefScrollContent, { paddingBottom: insets.bottom + 40 }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Owner strip */}
         <View style={styles.ownerStrip}>
           <View style={styles.ownerStripAvatar}>
             <Text style={styles.ownerStripInitial}>
@@ -974,14 +952,14 @@ export default function EmergencyTabScreen() {
           <Feather name="refresh-ccw" size={12} color={c.textMuted} />
           <Text style={styles.resetRoleText}>{t('emergency.changeRole')}</Text>
         </TouchableOpacity>
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       <BeneficiarySetupModal
         visible={showSetupModal}
         onClose={() => setShowSetupModal(false)}
         onConfirm={handleBeneficiaryConfirm}
       />
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 

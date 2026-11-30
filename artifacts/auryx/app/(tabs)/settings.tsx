@@ -3,6 +3,7 @@ import {
   Alert,
   Clipboard,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -20,9 +21,9 @@ import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import * as SecureStore from 'expo-secure-store'; // ← إضافة جديدة
+import * as SecureStore from 'expo-secure-store';
 import Purchases from 'react-native-purchases';
-import { useAuth as useClerkAuth, useUser } from '@clerk/expo'; // ← الإصلاح 1 + حذف الحساب
+import { useAuth as useClerkAuth, useUser } from '@clerk/expo';
 import { GlassCard } from '@/components/GlassCard';
 import { useAuth } from '@/contexts/AuthContext';
 import { useVault } from '@/contexts/VaultContext';
@@ -32,9 +33,12 @@ import { ScreenGlow } from '@/components/shared/ScreenGlow';
 import { getStealthMode, saveStealthMode } from '@/utils/stealthStore';
 import { usePremiumGuard } from '@/hooks/usePremiumGuard';
 import { setRecoveryEmail, verifyRecoveryOtp } from '@/utils/emailApi';
-import { deleteAccountOnServer } from '@/utils/accountApi'; // ← حذف الحساب
+import { deleteAccountOnServer } from '@/utils/accountApi';
 
-const RECOVERY_EMAIL_LOCAL_KEY = 'auryx_recovery_email_local'; // ← إضافة جديدة
+const RECOVERY_EMAIL_LOCAL_KEY = 'auryx_recovery_email_local';
+const SUPPORT_EMAIL = 'support@getauryx.com';
+const PRIVACY_URL = 'https://legal.getauryx.com';
+const TERMS_URL = 'https://legal.getauryx.com/terms';
 
 /* ─── Setting row ─── */
 const SettingRow = React.memo(function SettingRow({
@@ -499,7 +503,6 @@ function BackupModal({ visible, onClose, items, guardians, legacy, encryptData }
   items: any[];
   guardians: any[];
   legacy: any;
-  // P3-1: accepts sync (current) or async (GCM inner layer) encryptData.
   encryptData: (data: string) => string | Promise<string>;
 }) {
   const { t } = useLanguage();
@@ -510,8 +513,6 @@ function BackupModal({ visible, onClose, items, guardians, legacy, encryptData }
 
   useEffect(() => () => { if (copiedTimer.current) clearTimeout(copiedTimer.current); }, []);
 
-  // P3-1: compute the encrypted backup OFF render (encryptData may be async).
-  // Cancel-safe: a closed/reopened modal never commits a stale ciphertext.
   useEffect(() => {
     if (!visible) return;
     let cancelled = false;
@@ -759,7 +760,7 @@ function ConfirmModal({ visible, title, message, confirmLabel, confirmColor = '#
   );
 }
 
-/* ─── Delete Account PIN Modal (طبقة إثبات الهوية) ─── */
+/* ─── Delete Account PIN Modal ─── */
 function DeletePinModal({
   visible, onClose, onSubmit, busy,
 }: {
@@ -768,7 +769,8 @@ function DeletePinModal({
   onSubmit: (pin: string) => Promise<boolean>;
   busy: boolean;
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const isAr = (language ?? 'ar').startsWith('ar');
   const { colors: tc } = useTheme();
   const styles = useMemo(() => makeStyles(tc), [tc]);
   const [pin, setPin] = useState('');
@@ -780,13 +782,13 @@ function DeletePinModal({
 
   const handleConfirm = async () => {
     if (pin.length < 4) {
-      setError(t('settings.changePinErrCurrent') || 'أدخل رمز الدخول الحالي');
+      setError(t('settings.changePinErrCurrent') || (isAr ? 'أدخل رمز الدخول الحالي' : 'Enter your current PIN'));
       return;
     }
     setError('');
     const ok = await onSubmit(pin);
     if (!ok) {
-      setError(t('settings.changePinErrIncorrect') || 'رمز الدخول غير صحيح');
+      setError(t('settings.changePinErrIncorrect') || (isAr ? 'رمز الدخول غير صحيح' : 'Incorrect PIN'));
       setPin('');
     }
   };
@@ -797,13 +799,17 @@ function DeletePinModal({
         <View style={styles.modalOverlay}>
           <View style={styles.modalSheet}>
             <View style={styles.modalHandle} />
-            <Text style={styles.modalTitle}>{t('settings.deleteAccountPinTitle') || 'تأكيد الهوية'}</Text>
+            <Text style={styles.modalTitle}>
+              {t('settings.deleteAccountPinTitle') || (isAr ? 'تأكيد الهوية' : 'Verify your identity')}
+            </Text>
             <Text style={styles.modalSubtitle}>
-              {t('settings.deleteAccountPinSub') || 'أدخل رمز دخولك الحالي للمتابعة. بدون الرمز الصحيح لا يتم أي حذف.'}
+              {t('settings.deleteAccountPinSub') || (isAr
+                ? 'أدخل رمز دخولك الحالي للمتابعة. بدون الرمز الصحيح لا يتم أي حذف.'
+                : 'Enter your current PIN to continue. Nothing is deleted without the correct PIN.')}
             </Text>
             <TextInput
               style={styles.pinInput}
-              placeholder={t('settings.pinPlaceholderCurrent') || 'رمز الدخول الحالي'}
+              placeholder={t('settings.pinPlaceholderCurrent') || (isAr ? 'رمز الدخول الحالي' : 'Current PIN')}
               placeholderTextColor={tc.textMuted}
               value={pin}
               onChangeText={(v) => { setPin(v); setError(''); }}
@@ -823,7 +829,9 @@ function DeletePinModal({
               <TouchableOpacity style={styles.modalConfirm} onPress={handleConfirm} disabled={busy}>
                 <LinearGradient colors={['#EF4444', '#B91C1C']} style={styles.modalConfirmGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
                   <Text style={styles.modalConfirmText}>
-                    {busy ? (t('common.loading') || 'جارٍ الحذف…') : (t('settings.deleteAccountConfirm') || 'تأكيد الحذف')}
+                    {busy
+                      ? (t('common.loading') || (isAr ? 'جارٍ الحذف…' : 'Deleting…'))
+                      : (t('settings.deleteAccountConfirm') || (isAr ? 'تأكيد الحذف' : 'Confirm deletion'))}
                   </Text>
                 </LinearGradient>
               </TouchableOpacity>
@@ -845,8 +853,8 @@ export default function SettingsScreen() {
     biometricsEnabled, biometricsAvailable, enableBiometrics, disableBiometrics,
     setupDecoyPin, changePin, verifyPin,
   } = useAuth();
-  const { signOut } = useClerkAuth(); // ← الإصلاح 1
-  const { user } = useUser(); // ← حذف الحساب
+  const { signOut } = useClerkAuth();
+  const { user } = useUser();
   const { items, auditLog, guardians, legacy, encryptData, updateLegacy } = useVault();
   const { checkAndGate } = usePremiumGuard();
 
@@ -861,7 +869,6 @@ export default function SettingsScreen() {
     getStealthMode().then(val => setStealthMode(val));
   }, []);
 
-  // ✅ قراءة إيميل الاسترجاع المحفوظ محلياً عند فتح الإعدادات
   useEffect(() => {
     SecureStore.getItemAsync(RECOVERY_EMAIL_LOCAL_KEY)
       .then((v) => { if (v) setRecoveryEmailState(v); })
@@ -873,10 +880,9 @@ export default function SettingsScreen() {
   const [showAuditLog, setShowAuditLog] = useState(false);
   const [showBackupModal, setShowBackupModal] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
-  const [showWipeConfirm, setShowWipeConfirm] = useState(false);
   const [showEditProfile, setShowEditProfile] = useState(false);
-  const [showDeleteAccountConfirm, setShowDeleteAccountConfirm] = useState(false); // ← تحذير الحذف
-  const [showDeletePinModal, setShowDeletePinModal] = useState(false); // ← طبقة PIN
+  const [showDeleteAccountConfirm, setShowDeleteAccountConfirm] = useState(false);
+  const [showDeletePinModal, setShowDeletePinModal] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
   const tabBarHeight = 60 + (Platform.OS === 'web' ? 34 : insets.bottom);
@@ -953,7 +959,6 @@ export default function SettingsScreen() {
     }
   };
 
-  // ← الإصلاح 1: خروج حقيقي من Clerk → التوجيه يرجع لشاشة تسجيل الدخول
   const handleLogoutConfirmed = async () => {
     try {
       setShowLogoutConfirm(false);
@@ -966,18 +971,6 @@ export default function SettingsScreen() {
     }
   };
 
-  const handleWipeConfirmed = async () => {
-    try {
-      setShowWipeConfirm(false);
-      await wipeAll();
-      if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    } catch (err) {
-      console.warn('[auryx][settings] handleWipeConfirmed error:', err);
-      Alert.alert(t('settings.genericErrorTitle'), t('settings.genericErrorMsg'));
-    }
-  };
-
-  // ← نواة حذف الحساب: خادم → مسح محلي → حذف Clerk. RevenueCat/المتجر لا يُمَسّان.
   const performAccountDeletion = async () => {
     if (isDeleting) return;
     setIsDeleting(true);
@@ -1003,13 +996,42 @@ export default function SettingsScreen() {
     }
   };
 
-  // ← طبقة إثبات الهوية: PIN الحالي قبل أي حذف
   const handleDeletePinSubmit = async (pin: string): Promise<boolean> => {
     const ok = await verifyPin(pin);
     if (!ok) return false;
     setShowDeletePinModal(false);
     await performAccountDeletion();
     return true;
+  };
+
+  const handleSupport = async () => {
+    const subject = isAr ? 'طلب دعم — Auryx' : 'Support request — Auryx';
+    const body = isAr
+      ? 'مرحبًا فريق Auryx،\n\nأواجه المشكلة / الاستفسار التالي:\n\n'
+      : 'Hi Auryx team,\n\nI have the following issue / question:\n\n';
+    const mailto = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    try {
+      if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      if (Platform.OS === 'ios') {
+        const gmail = `googlegmail:///co?to=${SUPPORT_EMAIL}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+        if (await Linking.canOpenURL(gmail)) { await Linking.openURL(gmail); return; }
+      }
+      if (await Linking.canOpenURL(mailto)) { await Linking.openURL(mailto); return; }
+      throw new Error('no_mail_client');
+    } catch {
+      Clipboard.setString(SUPPORT_EMAIL);
+      Alert.alert(
+        t('settings.support') || (isAr ? 'الدعم والمساعدة' : 'Support & Help'),
+        isAr ? `تم نسخ بريد الدعم: ${SUPPORT_EMAIL}` : `Support email copied: ${SUPPORT_EMAIL}`,
+      );
+    }
+  };
+
+  // ← فتح الروابط القانونية بدقة
+  const openLegal = (url: string) => {
+    Linking.openURL(url).catch(() => {
+      Alert.alert(isAr ? 'تعذر فتح الرابط' : 'Could not open link', url);
+    });
   };
 
   const toggleLanguage = () => {
@@ -1021,6 +1043,7 @@ export default function SettingsScreen() {
   const { colors: tc, mode: themeMode, setMode: setThemeMode } = useTheme();
   const styles = useMemo(() => makeStyles(tc), [tc]);
   const isRTL = (language ?? 'ar').startsWith('ar');
+  const isAr = isRTL;
 
   const modeLabels: Record<ThemeMode, string> = {
     dark: t('settings.modeDark'),
@@ -1174,7 +1197,6 @@ export default function SettingsScreen() {
           />
         </GlassCard>
 
-        {/* ✅ بطاقة دليل الاستخدام الذهبية المميزة */}
         <TouchableOpacity
           activeOpacity={0.85}
           onPress={() => router.push('/help' as any)}
@@ -1311,6 +1333,74 @@ export default function SettingsScreen() {
             {isRestoring && <ActivityIndicator size="small" color={tc.gold} style={{ marginLeft: 8 }} />}
           </TouchableOpacity>
         </GlassCard>
+
+        {/* ← الدعم والمساعدة */}
+        <SectionHeader title={t('settings.support') || (isAr ? 'الدعم والمساعدة' : 'Support & Help')} />
+        <GlassCard style={styles.sectionCard} padding={0}>
+          <TouchableOpacity
+            style={styles.settingRow}
+            onPress={() => { void handleSupport(); }}
+            activeOpacity={0.7}
+          >
+            <View style={[styles.settingIcon, { backgroundColor: `${tc.green}20` }]}>
+              <Feather name="headphones" size={18} color={tc.green} />
+            </View>
+            <View style={styles.settingContent}>
+              <Text style={[styles.settingTitle, { color: tc.green }]}>
+                {t('settings.supportContact') || (isAr ? 'تواصل مع الدعم' : 'Contact support')}
+              </Text>
+              <Text style={styles.settingSubtitle}>
+                {isAr
+                  ? `${SUPPORT_EMAIL} — نرد عليك بأسرع وقت`
+                  : `${SUPPORT_EMAIL} — we reply as soon as possible`}
+              </Text>
+            </View>
+            <Feather name={isRTL ? 'chevron-left' : 'chevron-right'} size={16} color={tc.green} />
+          </TouchableOpacity>
+        </GlassCard>
+
+        {/* ← Legal & Privacy (أخضر) بين الدعم والخطر */}
+        <SectionHeader title={t('settings.legal') || (isAr ? 'القانونية والخصوصية' : 'Legal & Privacy')} />
+        <GlassCard style={styles.sectionCard} padding={0}>
+          <TouchableOpacity
+            style={styles.settingRow}
+            onPress={() => openLegal(PRIVACY_URL)}
+            activeOpacity={0.7}
+          >
+            <View style={[styles.settingIcon, { backgroundColor: `${tc.green}20` }]}>
+              <Feather name="shield" size={18} color={tc.green} />
+            </View>
+            <View style={styles.settingContent}>
+              <Text style={[styles.settingTitle, { color: tc.green }]}>
+                {isAr ? 'سياسة الخصوصية' : 'Privacy Policy'}
+              </Text>
+              <Text style={styles.settingSubtitle}>
+                {isAr ? 'كيف نحمي بياناتك ونلتزم بخصوصيتك' : 'How we protect your data and privacy'}
+              </Text>
+            </View>
+            <Feather name={isRTL ? 'chevron-left' : 'chevron-right'} size={16} color={tc.green} />
+          </TouchableOpacity>
+          <View style={styles.rowDivider} />
+          <TouchableOpacity
+            style={styles.settingRow}
+            onPress={() => openLegal(TERMS_URL)}
+            activeOpacity={0.7}
+          >
+            <View style={[styles.settingIcon, { backgroundColor: `${tc.green}20` }]}>
+              <Feather name="file-text" size={18} color={tc.green} />
+            </View>
+            <View style={styles.settingContent}>
+              <Text style={[styles.settingTitle, { color: tc.green }]}>
+                {isAr ? 'شروط الاستخدام' : 'Terms of Use'}
+              </Text>
+              <Text style={styles.settingSubtitle}>
+                {isAr ? 'قواعد وأحكام استخدام الخدمة' : 'Rules and terms for using the service'}
+              </Text>
+            </View>
+            <Feather name={isRTL ? 'chevron-left' : 'chevron-right'} size={16} color={tc.green} />
+          </TouchableOpacity>
+        </GlassCard>
+
         {legacy.userRole === 'beneficiary' && (legacy.beneficiaryOwnerName || legacy.ownerEmail) && (
           <>
             <SectionHeader title={t('settings.ownerInfo')} />
@@ -1358,18 +1448,10 @@ export default function SettingsScreen() {
           <SettingRow
             icon="trash-2"
             iconColor={tc.red}
-            title={t('settings.wipeData')}
-            subtitle={t('settings.wipeDataSub')}
-            isDanger
-            onPress={() => setShowWipeConfirm(true)}
-          />
-          <View style={styles.rowDivider} />
-          {/* ← حذف الحساب نهائيًا */}
-          <SettingRow
-            icon="user-x"
-            iconColor={tc.red}
-            title={t('settings.deleteAccount') || 'حذف الحساب نهائيًا'}
-            subtitle={t('settings.deleteAccountSub') || 'يحذف كل بياناتك من الخوادم ومن Clerk ومن جهازك. لا يمكن التراجع.'}
+            title={t('settings.deleteAccount') || (isAr ? 'حذف الحساب نهائيًا' : 'Delete account permanently')}
+            subtitle={t('settings.deleteAccountSub') || (isAr
+              ? 'يحذف كل بياناتك من الجهاز والخوادم وClerk. لا يمكن التراجع.'
+              : 'Deletes all your data from device, servers and Clerk. Cannot be undone.')}
             isDanger
             onPress={() => setShowDeleteAccountConfirm(true)}
           />
@@ -1441,24 +1523,14 @@ export default function SettingsScreen() {
       />
 
       <ConfirmModal
-        visible={showWipeConfirm}
-        title={t('settings.wipeTitle')}
-        message={t('settings.wipeMessage')}
-        confirmLabel={t('settings.wipeEverything')}
-        confirmColor={tc.red}
-        onConfirm={handleWipeConfirmed}
-        onCancel={() => setShowWipeConfirm(false)}
-      />
-
-      {/* ← تحذير الحذف: عند التأكيد ينتقل لطبقة PIN */}
-      <ConfirmModal
         visible={showDeleteAccountConfirm}
-        title={t('settings.deleteAccount') || 'حذف الحساب نهائيًا'}
+        title={t('settings.deleteAccount') || (isAr ? 'حذف الحساب نهائيًا' : 'Delete account permanently')}
         message={
-          t('settings.deleteAccountMessage') ||
-          'سيتم حذف: خزنتك ووسائطك وأوصياؤك وإرثك الرقمي وسجل عملياتك من هذا الجهاز، وجميع صفوف حسابك من خوادمنا، وحسابك من Clerk. اشتراك المتجر (Google Play/Apple) لا يُلغى هنا ويمكن استعادته لاحقًا. هذا الإجراء لا يمكن التراجع عنه.'
+          t('settings.deleteAccountMessage') || (isAr
+            ? 'سيتم حذف: خزنتك ووسائطك وأوصياؤك وإرثك الرقمي وسجل عملياتك من هذا الجهاز، وجميع صفوف حسابك من خوادمنا، وحسابك من Clerk. اشتراك المتجر (Google Play/Apple) لا يُلغى هنا ويمكن استعادته لاحقًا. هذا الإجراء لا يمكن التراجع عنه.'
+            : 'This will delete: your vault, media, guardians, digital legacy and audit log from this device, all account rows from our servers, and your Clerk account. Your store subscription (Google Play/Apple) is not cancelled here and can be restored later. This action cannot be undone.')
         }
-        confirmLabel={t('settings.deleteAccountContinue') || 'متابعة'}
+        confirmLabel={t('settings.deleteAccountContinue') || (isAr ? 'متابعة' : 'Continue')}
         confirmColor={tc.red}
         onConfirm={() => {
           setShowDeleteAccountConfirm(false);
@@ -1467,7 +1539,6 @@ export default function SettingsScreen() {
         onCancel={() => setShowDeleteAccountConfirm(false)}
       />
 
-      {/* ← طبقة إثبات الهوية بالـ PIN قبل التنفيذ */}
       <DeletePinModal
         visible={showDeletePinModal}
         onClose={() => setShowDeletePinModal(false)}
