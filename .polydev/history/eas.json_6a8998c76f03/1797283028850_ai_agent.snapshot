@@ -1,0 +1,32 @@
+{
+  "cli": {
+    "appVersionSource": "local"
+  },
+  "build": {
+    "preview": {
+      "environment": "preview",
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_DOMAIN": "auryx--mhmadbanimelhe2.replit.app",
+        "EXPO_PUBLIC_API_URL": "https://getauryx.com",
+        "EXPO_PUBLIC_REPL_ID": "471caf0a-e082-4813-a645-40e3af9f4208",
+        "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_live_Y2xlcmsuZ2V0YXVyeXguY29tJA"
+      }
+    },
+    "production": {
+      "environment": "production",
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_DOMAIN": "auryx--mhmadbanimelhe2.replit.app",
+        "EXPO_PUBLIC_API_URL": "https://getauryx.com",
+        "EXPO_PUBLIC_REPL_ID": "471caf0a-e082-4813-a645-40e3af9f4208",
+        "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_live_Y2xlcmsuZ2V0YXVyeXguY29tJA"
+      }
+    }
+  }
+}

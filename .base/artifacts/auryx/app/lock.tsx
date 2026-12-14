@@ -1,0 +1,703 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Animated,
+  Dimensions,
+  Image,
+  Linking,
+  Modal,
+  Platform,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Feather } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import * as ImagePicker from 'expo-image-picker';
+import { useRouter } from 'expo-router';
+import { HexagonLogo } from '@/components/HexagonLogo';
+import { LockPad } from '@/components/LockPad';
+import { useAuth } from '@/contexts/AuthContext';
+import { useBiometrics } from '@/hooks/useBiometrics';
+import { useLanguage } from '@/contexts/LanguageContext';
+import { useTheme, ThemeColors } from '@/contexts/ThemeContext';
+import { ScreenGlow } from '@/components/shared/ScreenGlow';
+import { getStealthMode } from '@/utils/stealthStore';
+
+const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+
+function formatLockout(ms: number): string {
+  if (ms <= 0) return '';
+  const secs = Math.ceil(ms / 1000);
+  if (secs < 60) return `${secs}s`;
+  const mins = Math.ceil(secs / 60);
+  if (mins < 60) return `${mins}m`;
+  return `${Math.ceil(mins / 60)}h`;
+}
+
+function getAttemptsWarning(attempts: number): { text: string; color: string } | null {
+  if (attempts === 0) return null;
+  if (attempts < 3)  return { text: `${attempts} failed attempt${attempts > 1 ? 's' : ''}`, color: '#F97316' };
+  if (attempts < 6)  return { text: `${attempts} failed — locked 1 min`, color: '#F97316' };
+  if (attempts < 9)  return { text: `${attempts} failed — locked 3 min`, color: '#EF4444' };
+  return { text: `${attempts} failed — INTRUDER DETECTED`, color: '#EF4444' };
+}
+
+/* ─── Intruder Modal ─── */
+function IntruderModal({ visible, onDismiss }: { visible: boolean; onDismiss: () => void }) {
+  const [selfieUri, setSelfieUri] = useState<string | null>(null);
+  const [capturing, setCapturing] = useState(false);
+  const [sent, setSent] = useState(false);
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    if (!visible) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, { toValue: 1.15, duration: 600, useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 1,    duration: 600, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    const t = setTimeout(captureSelfie, 800);
+    return () => { clearTimeout(t); loop.stop(); };
+  }, [visible]);
+
+  const captureSelfie = async () => {
+    if (Platform.OS === 'web') { setSent(true); return; }
+    setCapturing(true);
+    try {
+      const { status } = await ImagePicker.requestCameraPermissionsAsync();
+      if (status === 'granted') {
+        const result = await ImagePicker.launchCameraAsync({
+          cameraType: ImagePicker.CameraType.front,
+          quality: 0.6,
+        });
+        if (!result.canceled && result.assets?.[0]) {
+          setSelfieUri(result.assets[0].uri);
+          await sendEmail(result.assets[0].uri);
+        }
+      }
+    } catch {}
+    finally { setCapturing(false); setSent(true); }
+  };
+
+  const sendEmail = async (photoUri?: string) => {
+    const ts   = new Date().toLocaleString();
+    const sub  = encodeURIComponent('🚨 Auryx Security Alert — Intruder Detected');
+    const body = encodeURIComponent(`SECURITY ALERT\n\nMultiple failed unlock attempts.\nTime: ${ts}\nDevice: ${Platform.OS}${photoUri ? '\n\nSecurity photo captured on device.' : ''}`);
+    try { await Linking.openURL(`mailto:?subject=${sub}&body=${body}`); } catch {}
+  };
+
+  const { colors: tc } = useTheme();
+
+  const ist = useMemo(() => makeIstStyles(tc), [tc]);
+  return (
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={() => {}}>
+      <View style={ist.overlay}>
+        <Animated.View pointerEvents="none" style={[ist.ring,  { transform: [{ scale: pulseAnim }] }]} />
+        <Animated.View pointerEvents="none" style={[ist.ring2, { transform: [{ scale: pulseAnim }], opacity: 0.5 }]} />
+        <View style={ist.card}>
+          <View style={ist.iconWrap}><Feather name="alert-octagon" size={40} color={tc.red} /></View>
+          <Text style={ist.title}>INTRUDER DETECTED</Text>
+          <Text style={ist.subtitle}>9+ failed attempts. Security photo captured and logged.</Text>
+          {selfieUri
+            ? <Image source={{ uri: selfieUri }} style={ist.selfie} />
+            : <View style={ist.selfieBox}>
+                <Feather name={capturing ? 'camera' : 'camera-off'} size={32} color={tc.red} />
+                <Text style={ist.selfieText}>{capturing ? 'Capturing…' : Platform.OS === 'web' ? 'Camera unavailable on web' : 'Capture failed'}</Text>
+              </View>
+          }
+          {sent && <View style={ist.sentRow}><Feather name="check-circle" size={13} color={tc.green} /><Text style={ist.sentText}>Logged · 30-min lockout active</Text></View>}
+          <TouchableOpacity style={ist.emailBtn} onPress={() => sendEmail(selfieUri ?? undefined)}>
+            <Feather name="mail" size={14} color={tc.red} />
+            <Text style={ist.emailText}>Send Alert Email</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={ist.dismiss} onPress={onDismiss}>
+            <Text style={ist.dismissText}>Dismiss</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+/* ─── Calculator Lock Screen ─── */
+const CALC_ROWS = [
+  ['C', '±', '%', '÷'],
+  ['7', '8', '9', '×'],
+  ['4', '5', '6', '-'],
+  ['1', '2', '3', '+'],
+  ['0', '.', '⌫', '='],
+];
+
+function CalculatorLock({ onUnlock }: { onUnlock: (pin: string) => Promise<boolean> }) {
+  const insets = useSafeAreaInsets();
+  const [display, setDisplay] = useState('0');
+  const [digitBuf, setDigitBuf] = useState('');
+  const [shaking, setShaking] = useState(false);
+  const shakeAnim = useRef(new Animated.Value(0)).current;
+
+  const triggerShake = () => {
+    shakeAnim.setValue(0);
+    Animated.sequence([
+      Animated.timing(shakeAnim, { toValue: 14,  duration: 50, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: -14, duration: 50, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 9,   duration: 50, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: -9,  duration: 50, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 0,   duration: 50, useNativeDriver: true }),
+    ]).start();
+    if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+  };
+
+  const handlePress = async (key: string) => {
+    if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+
+    if (key === 'C') {
+      setDisplay('0');
+      setDigitBuf('');
+      return;
+    }
+    if (key === '⌫') {
+      setDisplay(prev => prev.length > 1 ? prev.slice(0, -1) : '0');
+      setDigitBuf(prev => prev.length > 0 ? prev.slice(0, -1) : '');
+      return;
+    }
+    if (key === '=') {
+      if (digitBuf.length < 4) { triggerShake(); return; }
+      const success = await onUnlock(digitBuf);
+      if (!success) {
+        setShaking(true);
+        triggerShake();
+        setDisplay('Error');
+        setDigitBuf('');
+        setTimeout(() => { setDisplay('0'); setShaking(false); }, 900);
+      }
+      return;
+    }
+    if (/\d/.test(key)) {
+      if (digitBuf.length >= 8) return;
+      setDigitBuf(prev => prev + key);
+      setDisplay(prev => {
+        const d = prev === '0' || prev === 'Error' ? key : prev + key;
+        return d.length > 12 ? d.slice(-12) : d;
+      });
+      return;
+    }
+    if (key === '±') {
+      setDisplay(prev => prev.startsWith('-') ? prev.slice(1) : `-${prev}`);
+      return;
+    }
+    if (['+', '-', '×', '÷', '%'].includes(key)) {
+      setDisplay(prev => {
+        const last = prev.slice(-1);
+        if (['+', '-', '×', '÷', '%'].includes(last)) return prev.slice(0, -1) + key;
+        return prev + key;
+      });
+      setDigitBuf('');
+    }
+  };
+
+  const displayFontSize = display.length > 10 ? 28 : display.length > 7 ? 36 : 48;
+  const isOperator = (k: string) => ['+', '-', '×', '÷', '='].includes(k);
+  const isFn      = (k: string) => ['C', '±', '%'].includes(k);
+
+  return (
+    <View style={{ flex: 1, backgroundColor: '#1C1C1E', paddingTop: insets.top, paddingBottom: insets.bottom }}>
+      <Animated.View
+        style={[
+          { flex: 1, justifyContent: 'flex-end', alignItems: 'flex-end',
+            paddingHorizontal: 24, paddingBottom: 12,
+            transform: [{ translateX: shakeAnim }] },
+        ]}
+      >
+        <Text
+          style={{ color: shaking ? '#FF453A' : '#FFFFFF', fontWeight: '200', textAlign: 'right', fontSize: displayFontSize }}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+        >
+          {display}
+        </Text>
+      </Animated.View>
+
+      <View style={{ paddingHorizontal: 12, paddingBottom: 8, gap: 10 }}>
+        {CALC_ROWS.map((row, ri) => (
+          <View key={ri} style={{ flexDirection: 'row', gap: 10, justifyContent: 'space-between' }}>
+            {row.map((key) => {
+              const wide   = key === '0';
+              const orange = isOperator(key);
+              const grey   = isFn(key);
+              const bg     = orange ? '#FF9F0A' : grey ? '#636366' : '#3A3A3C';
+              const fg     = orange || grey ? '#000000' : '#FFFFFF';
+              return (
+                <TouchableOpacity
+                  key={key}
+                  activeOpacity={0.75}
+                  onPress={() => void handlePress(key)}
+                  style={{
+                    flex: wide ? 2 : 1,
+                    aspectRatio: wide ? undefined : 1,
+                    height: wide ? undefined : undefined,
+                    minHeight: 72,
+                    borderRadius: 36,
+                    backgroundColor: bg,
+                    alignItems: wide ? 'flex-start' : 'center',
+                    justifyContent: 'center',
+                    paddingLeft: wide ? 28 : 0,
+                  }}
+                >
+                  <Text style={{ color: fg, fontSize: key === '⌫' ? 22 : 28, fontWeight: '400' }}>
+                    {key}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/* ─── Lock Screen ─── */
+export default function LockScreen() {
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const {
+    isSetup, setupPin, unlock, unlockWithBiometrics,
+    attempts, lockoutUntil, canAttempt, getLockoutRemaining,
+    biometricsEnabled, biometricsAvailable,
+    intruderDetected, clearIntruderDetected,
+  } = useAuth();
+  const { isAvailable, biometricType, authenticate } = useBiometrics();
+  const { t } = useLanguage();
+  const { language: langCode } = useLanguage() as { language?: string };
+  const isRTL = (langCode ?? 'ar').startsWith('ar');
+
+  const [pin, setPin]             = useState('');
+  const [error, setError]         = useState('');
+  const [lockoutTime, setLockoutTime] = useState('');
+  const [confirmPin, setConfirmPin]   = useState('');
+  const [setupStep, setSetupStep]     = useState<'create' | 'confirm'>('create');
+  const [isCreating, setIsCreating] = useState(false);
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [stealthMode, setStealthModeState] = useState(false);
+
+  useEffect(() => {
+    getStealthMode().then(val => setStealthModeState(val));
+  }, []);
+
+  const shakeAnim = useRef(new Animated.Value(0)).current;
+  const fadeAnim  = useRef(new Animated.Value(0)).current;
+  const logoAnim  = useRef(new Animated.Value(0)).current;
+  const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => { if (errorTimerRef.current) clearTimeout(errorTimerRef.current); }, []);
+
+  const scheduleErrorClear = (delay: number) => {
+    if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
+    errorTimerRef.current = setTimeout(() => setError(''), delay);
+  };
+
+  const isSettingUp = !isSetup;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(fadeAnim, { toValue: 1, duration: 600, useNativeDriver: true }),
+      Animated.spring(logoAnim, { toValue: 1, friction: 6, tension: 80, useNativeDriver: true }),
+    ]).start();
+  }, []);
+
+  useEffect(() => {
+    if (isSettingUp) {
+      setPin('');
+      setConfirmPin('');
+      setSetupStep('create');
+      setError('');
+    }
+  }, [isSettingUp]);
+
+  useEffect(() => {
+    let interval: ReturnType<typeof setInterval>;
+    if (lockoutUntil && lockoutUntil > Date.now()) {
+      const update = () => {
+        const rem = getLockoutRemaining();
+        if (rem <= 0) { setLockoutTime(''); clearInterval(interval); }
+        else setLockoutTime(formatLockout(rem));
+      };
+      update();
+      interval = setInterval(update, 1000);
+    } else {
+      setLockoutTime('');
+    }
+    return () => clearInterval(interval);
+  }, [lockoutUntil, getLockoutRemaining]);
+
+  const shake = useCallback(() => {
+    shakeAnim.setValue(0);
+    Animated.sequence([
+      Animated.timing(shakeAnim, { toValue: 12,  duration: 55, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: -12, duration: 55, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 8,   duration: 55, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: -8,  duration: 55, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 0,   duration: 55, useNativeDriver: true }),
+    ]).start();
+    if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+  }, [shakeAnim]);
+
+  const handleUnlock = useCallback(async (pinValue?: string) => {
+    const p = pinValue ?? pin;
+    if (!canAttempt() || isVerifying) return;
+
+    setIsVerifying(true);
+    const start = Date.now();
+
+    const success = await unlock(p);
+
+    if (success) {
+      setIsVerifying(false);
+      try { router.replace('/(tabs)'); } catch {}
+    } else {
+      const elapsed = Date.now() - start;
+      if (elapsed < 400) await new Promise<void>(r => setTimeout(r, 400 - elapsed));
+      setIsVerifying(false);
+      shake();
+      setError(t('lock.wrongPin'));
+      setPin('');
+      scheduleErrorClear(2500);
+    }
+  }, [pin, unlock, canAttempt, shake, t, router, isVerifying]);
+
+  const handleSetupSubmit = useCallback(async (pinValue?: string) => {
+    if (isCreating) return;
+    const p = pinValue ?? pin;
+    if (p.length < 6) return;
+    if (setupStep === 'create') {
+      setConfirmPin(p); setPin(''); setSetupStep('confirm');
+    } else {
+      if (p === confirmPin) {
+        setIsCreating(true);
+        try {
+          await setupPin(p);
+        } catch (e) {
+          setIsCreating(false);
+          setError(e instanceof Error ? e.message : 'Failed to create vault — please try again.');
+          setPin(''); setConfirmPin(''); setSetupStep('create');
+          scheduleErrorClear(5000);
+          return;
+        }
+        setIsCreating(false);
+        try { router.replace('/(tabs)'); } catch {}
+      } else {
+        shake();
+        setError("PINs don't match — try again.");
+        setPin(''); setConfirmPin(''); setSetupStep('create');
+        scheduleErrorClear(2500);
+      }
+    }
+  }, [pin, setupStep, confirmPin, setupPin, shake, router, isCreating]);
+
+  const handleBiometric = useCallback(async () => {
+    try {
+      if (biometricsEnabled && biometricsAvailable) {
+        const ok = await unlockWithBiometrics();
+        if (ok) {
+          try { router.replace('/(tabs)'); } catch {}
+        } else {
+          shake();
+          setError(t('lock.biometricFailed') || 'فشل التحقق البيومتري — استخدم رمز المرور');
+          scheduleErrorClear(2500);
+        }
+      } else {
+        const ok = await authenticate('Unlock Auryx Vault');
+        if (ok) {
+          await unlock('__biometric__');
+          try { router.replace('/(tabs)'); } catch {}
+        }
+      }
+    } catch (err) {
+      console.warn('[auryx][lock] handleBiometric error:', err);
+      shake();
+      setError('حدث خطأ، الرجاء إعادة المحاولة');
+      scheduleErrorClear(2500);
+    }
+  }, [biometricsEnabled, biometricsAvailable, unlockWithBiometrics, authenticate, unlock, shake, t, router]);
+
+  const isLockedOut = !!lockoutUntil && lockoutUntil > Date.now();
+  const warning = getAttemptsWarning(attempts);
+
+  // ✅ طلب البصمة تلقائياً مرة واحدة فور ظهور شاشة القفل
+  const autoBioTriedRef = useRef(false);
+  useEffect(() => {
+    if (autoBioTriedRef.current || isSettingUp || isLockedOut || isVerifying) return;
+    const bioReady = isAvailable || (biometricsEnabled && biometricsAvailable);
+    if (!bioReady) return;
+    autoBioTriedRef.current = true;
+    const t = setTimeout(() => { void handleBiometric(); }, 500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const { colors: tc } = useTheme();
+  const styles = useMemo(() => makeStyles(tc), [tc]);
+
+  if (stealthMode && isSetup) {
+    return (
+      <>
+        <IntruderModal visible={intruderDetected} onDismiss={clearIntruderDetected} />
+        <CalculatorLock
+          onUnlock={async (pinValue) => {
+            if (!canAttempt()) return false;
+            setIsVerifying(true);
+            const success = await unlock(pinValue);
+            setIsVerifying(false);
+            if (success) {
+              try { router.replace('/(tabs)'); } catch {}
+              return true;
+            }
+            return false;
+          }}
+        />
+      </>
+    );
+  }
+
+  return (
+    <LinearGradient
+      colors={['#0A0F1E', '#0D1428', '#111827']}
+      style={[styles.container, { paddingTop: insets.top + (Platform.OS === 'web' ? 67 : 0) }]}
+    >
+      <View style={styles.ambientPurple} />
+      <View style={styles.ambientGold} />
+      <ScreenGlow color="#8B5CF6" icon="key" />
+
+      {!isSettingUp && (
+        <View style={styles.topBar}>
+          {isRTL ? <View style={styles.topBarSpacer} /> : null}
+          <TouchableOpacity
+            onPress={() => router.push('/pin-reset' as any)}
+            style={styles.forgotTopBtn}
+            activeOpacity={0.7}
+            hitSlop={{ top: 10, bottom: 10, left: 12, right: 12 }}
+          >
+            <Feather name="help-circle" size={14} color={tc.textSecondary} />
+            <Text style={styles.forgotTopText}>{t('lock.forgotPin')}</Text>
+          </TouchableOpacity>
+          {!isRTL ? <View style={styles.topBarSpacer} /> : null}
+        </View>
+      )}
+
+      <IntruderModal visible={intruderDetected} onDismiss={clearIntruderDetected} />
+
+      <Animated.View
+        pointerEvents="box-none"
+        style={[
+          styles.content,
+          { opacity: fadeAnim, transform: [{ translateX: shakeAnim }, { scale: logoAnim }] },
+        ]}
+      >
+        <View style={styles.logoContainer}>
+          <HexagonLogo size={120} />
+          <Text style={styles.appName}>Auryx</Text>
+          <Text style={styles.tagline}>{t('lock.subtitle')}</Text>
+        </View>
+
+        <View style={[styles.lockPadArea, { paddingBottom: insets.bottom + (Platform.OS === 'web' ? 50 : 20) }]}>
+          {isLockedOut ? (
+            <View style={styles.lockedContainer}>
+              <View style={styles.lockedIcon}>
+                <Feather name="lock" size={36} color={tc.red} />
+              </View>
+              <Text style={styles.lockedText}>
+                {attempts >= 9 ? '🚨 Security lock — 30 minutes' : attempts >= 6 ? `6+ failed — locked 3 min` : `3+ failed — locked 1 min`}
+              </Text>
+              {lockoutTime ? (
+                <View style={styles.timerPill}>
+                  <Feather name="clock" size={12} color={tc.orange} />
+                  <Text style={styles.timerText}>{lockoutTime} remaining</Text>
+                </View>
+              ) : null}
+            </View>
+          ) : isSettingUp ? (
+            <>
+              <View style={styles.stepBadge}>
+                <Text style={styles.stepBadgeText}>
+                  {setupStep === 'create' ? 'STEP 1 OF 2' : 'STEP 2 OF 2'}
+                </Text>
+              </View>
+              <Text style={styles.instruction}>
+                {setupStep === 'create' ? 'Create a 6-digit PIN' : 'Confirm your PIN'}
+              </Text>
+              {error ? <Text style={styles.errorText}>{error}</Text> : null}
+              <LockPad value={pin} onChange={setPin} maxLength={6} onSubmit={handleSetupSubmit} />
+              <TouchableOpacity
+                style={[styles.unlockBtn, isCreating && { opacity: 0.7 }]}
+                onPress={() => handleSetupSubmit()}
+                activeOpacity={0.85}
+                disabled={isCreating}
+              >
+                <LinearGradient colors={['#D4AF37', '#B8960C']} style={styles.unlockBtnGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
+                  {isCreating ? (
+                    <>
+                      <ActivityIndicator size="small" color="#0A0F1E" style={{ marginRight: 8 }} />
+                      <Text style={styles.unlockBtnText}>Creating Vault…</Text>
+                    </>
+                  ) : (
+                    <>
+                      <Feather name="shield" size={18} color="#0A0F1E" style={{ marginRight: 8 }} />
+                      <Text style={styles.unlockBtnText}>
+                        {setupStep === 'create' ? 'Continue' : 'Create Vault'}
+                      </Text>
+                    </>
+                  )}
+                </LinearGradient>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <>
+              {isVerifying ? (
+                <View style={styles.verifyingRow}>
+                  <ActivityIndicator size="small" color={tc.gold} />
+                  <Text style={styles.verifyingText}>جاري التحقق…</Text>
+                </View>
+              ) : (
+                <Text style={styles.instruction}>{t('lock.enterPin')}</Text>
+              )}
+
+              {!isVerifying && (
+                error ? (
+                  <Text style={styles.errorText}>{error}</Text>
+                ) : warning ? (
+                  <Text style={[styles.attemptsText, { color: warning.color }]}>{warning.text}</Text>
+                ) : null
+              )}
+
+              {!isSettingUp && attempts > 0 && !error && !isVerifying && (
+                <View style={styles.thresholdsRow}>
+                  <View style={[styles.thresh, attempts >= 3 && { borderColor: tc.orange }]}>
+                    <Text style={[styles.threshLabel, attempts >= 3 && { color: tc.orange }]}>3× = 1m</Text>
+                  </View>
+                  <View style={styles.threshLine} />
+                  <View style={[styles.thresh, attempts >= 6 && { borderColor: tc.red }]}>
+                    <Text style={[styles.threshLabel, attempts >= 6 && { color: tc.red }]}>6× = 3m</Text>
+                  </View>
+                  <View style={styles.threshLine} />
+                  <View style={[styles.thresh, attempts >= 9 && { borderColor: tc.red, backgroundColor: `${tc.red}15` }]}>
+                    <Text style={[styles.threshLabel, attempts >= 9 && { color: tc.red }]}>9× = 📸</Text>
+                  </View>
+                </View>
+              )}
+
+              {/* ✅ البصمة الآن داخل اللوحة (المربع الفاضي يسار 0).
+                  أثناء isVerifying نمرّر undefined فيختفي الزر تلقائياً لمنع التعارض. */}
+              <LockPad
+                value={pin}
+                onChange={isVerifying ? () => {} : setPin}
+                maxLength={6}
+                onSubmit={isVerifying ? () => {} : handleUnlock}
+                biometricAvailable={isAvailable || (biometricsEnabled && biometricsAvailable)}
+                biometricType={biometricType}
+                onBiometric={isVerifying ? undefined : handleBiometric}
+              />
+
+              <TouchableOpacity
+                style={[styles.unlockBtn, isVerifying && { opacity: 0.75 }]}
+                onPress={() => handleUnlock()}
+                activeOpacity={0.85}
+                disabled={isVerifying}
+              >
+                <LinearGradient colors={['#D4AF37', '#B8960C']} style={styles.unlockBtnGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
+                  {isVerifying ? (
+                    <>
+                      <ActivityIndicator size="small" color="#0A0F1E" style={{ marginRight: 8 }} />
+                      <Text style={styles.unlockBtnText}>جاري التحقق…</Text>
+                    </>
+                  ) : (
+                    <>
+                      <Feather name="shield" size={18} color="#0A0F1E" style={{ marginRight: 8 }} />
+                      <Text style={styles.unlockBtnText}>{t('lock.unlockVault')}</Text>
+                    </>
+                  )}
+                </LinearGradient>
+              </TouchableOpacity>
+
+              {/* ⛔ الزر السفلي للبصمة حُذف — انتقل لمكان المربع الفاضي داخل اللوحة */}
+            </>
+          )}
+        </View>
+      </Animated.View>
+
+      <View style={[styles.footer, { paddingBottom: insets.bottom + (Platform.OS === 'web' ? 34 : 12) }]}>
+        <View style={styles.footerDot} />
+        <View style={[styles.footerDot, { backgroundColor: tc.purple, opacity: 0.6 }]} />
+        <View style={[styles.footerDot, { backgroundColor: tc.blue, opacity: 0.4 }]} />
+      </View>
+    </LinearGradient>
+  );
+}
+
+/* ─── Styles ─── */
+const makeStyles = (tc: ThemeColors) => StyleSheet.create({
+  container: { flex: 1 },
+  ambientPurple: { position: 'absolute', top: SCREEN_HEIGHT * 0.1, left: -80, width: 200, height: 200, borderRadius: 100, backgroundColor: 'rgba(139,92,246,0.12)', pointerEvents: 'none' },
+  ambientGold:   { position: 'absolute', top: SCREEN_HEIGHT * 0.05, right: -60, width: 160, height: 160, borderRadius: 80, backgroundColor: 'rgba(212,175,55,0.10)', pointerEvents: 'none' },
+  content: { flex: 1, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 32, paddingTop: 20 },
+  logoContainer: { alignItems: 'center', paddingTop: 10 },
+  appName: { fontSize: 32, fontWeight: '700', color: tc.gold, fontFamily: 'Poppins_700Bold', letterSpacing: 4, marginTop: 10, lineHeight: 42, includeFontPadding: false },
+  tagline:  { fontSize: 13, color: tc.textSecondary, fontFamily: 'Poppins_400Regular', letterSpacing: 0.5, marginTop: 4 },
+  topBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 10 },
+  topBarSpacer: { flex: 1 },
+  forgotTopBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)' },
+  forgotTopText: { fontSize: 13, color: tc.textSecondary, fontFamily: 'Poppins_600SemiBold' },
+  lockPadArea: { width: '100%', alignItems: 'center' },
+  stepBadge: { paddingVertical: 3, paddingHorizontal: 12, borderRadius: 20, backgroundColor: tc.goldGlass, borderWidth: 1, borderColor: 'rgba(212,175,55,0.30)', marginBottom: 10 },
+  stepBadgeText: { fontSize: 10, color: tc.gold, fontFamily: 'Poppins_700Bold', letterSpacing: 1.5 },
+  instruction: { fontSize: 14, color: tc.textSecondary, fontFamily: 'Poppins_400Regular', marginBottom: 8, letterSpacing: 0.3 },
+  verifyingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  verifyingText: { fontSize: 14, color: tc.gold, fontFamily: 'Poppins_400Regular', letterSpacing: 0.3 },
+  errorText:   { fontSize: 13, color: tc.red, fontFamily: 'Poppins_400Regular', marginBottom: 8 },
+  attemptsText: { fontSize: 12, fontFamily: 'Poppins_400Regular', marginBottom: 6 },
+  thresholdsRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
+  thresh: { paddingVertical: 3, paddingHorizontal: 8, borderRadius: 8, backgroundColor: tc.glass, borderWidth: 1, borderColor: tc.glassBorder },
+  threshLabel: { fontSize: 10, color: tc.textMuted, fontFamily: 'Poppins_400Regular' },
+  threshLine: { width: 14, height: 1, backgroundColor: tc.glassBorder },
+  lockedContainer: { alignItems: 'center', gap: 16, paddingVertical: 40 },
+  lockedIcon: { width: 72, height: 72, borderRadius: 36, backgroundColor: 'rgba(239,68,68,0.15)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.40)', alignItems: 'center', justifyContent: 'center' },
+  lockedText: { fontSize: 15, color: tc.red, fontFamily: 'Poppins_600SemiBold', textAlign: 'center' },
+  timerPill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 14, borderRadius: 20, backgroundColor: 'rgba(249,115,22,0.12)', borderWidth: 1, borderColor: 'rgba(249,115,22,0.35)' },
+  timerText: { fontSize: 13, color: tc.orange, fontFamily: 'Poppins_600SemiBold' },
+  unlockBtn: { width: '100%', marginTop: 20, borderRadius: 50, overflow: 'hidden', shadowColor: tc.gold, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 12, elevation: 8 },
+  unlockBtnGrad: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 17, paddingHorizontal: 32 },
+  unlockBtnText: { fontSize: 16, fontWeight: '700', color: '#0A0F1E', fontFamily: 'Poppins_700Bold', letterSpacing: 0.5 },
+  // ملاحظة: biometricBtn / biometricText تُركتا هنا عمداً — حذفهما من StyleSheet
+  // غير مطلوب (تعريفات غير مستخدمة داخل StyleSheet.create لا تُنتج أخطاء TS)،
+  // وتركهما يمنع أي كسر لو استُخدمتا لاحقاً. يمكن حذفهما في جلسة تنظيف مستقبلية.
+  biometricBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16, paddingVertical: 10, paddingHorizontal: 20 },
+  biometricText: { fontSize: 14, color: tc.purple, fontFamily: 'Poppins_400Regular' },
+  footer: { flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center' },
+  footerDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: tc.gold, opacity: 0.8 },
+});
+
+/* ─── Intruder Modal styles ─── */
+const makeIstStyles = (tc: ThemeColors) => StyleSheet.create({
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
+  ring:  { position: 'absolute', width: 300, height: 300, borderRadius: 150, borderWidth: 2, borderColor: 'rgba(239,68,68,0.35)', pointerEvents: 'none' },
+  ring2: { position: 'absolute', width: 200, height: 200, borderRadius: 100, borderWidth: 2, borderColor: 'rgba(239,68,68,0.25)', pointerEvents: 'none' },
+  card:  { width: '100%', backgroundColor: '#0D1428', borderRadius: 24, padding: 24, borderWidth: 1, borderColor: 'rgba(239,68,68,0.40)', alignItems: 'center', gap: 12 },
+  iconWrap: { width: 72, height: 72, borderRadius: 36, backgroundColor: 'rgba(239,68,68,0.15)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.40)', alignItems: 'center', justifyContent: 'center' },
+  title:    { fontSize: 18, fontWeight: '700', color: tc.red, fontFamily: 'Poppins_700Bold', letterSpacing: 2 },
+  subtitle: { fontSize: 12, color: tc.textSecondary, fontFamily: 'Poppins_400Regular', textAlign: 'center', lineHeight: 18 },
+  selfie:   { width: 140, height: 140, borderRadius: 16, borderWidth: 2, borderColor: 'rgba(239,68,68,0.40)' },
+  selfieBox:{ width: 140, height: 140, borderRadius: 16, backgroundColor: 'rgba(239,68,68,0.08)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.30)', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  selfieText: { fontSize: 10, color: tc.textMuted, fontFamily: 'Poppins_400Regular', textAlign: 'center', paddingHorizontal: 8 },
+  sentRow:  { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  sentText: { fontSize: 11, color: tc.green, fontFamily: 'Poppins_400Regular' },
+  emailBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 20, borderRadius: 20, backgroundColor: 'rgba(239,68,68,0.10)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.40)' },
+  emailText:{ fontSize: 13, color: tc.red, fontFamily: 'Poppins_600SemiBold' },
+  dismiss:  { paddingVertical: 8, paddingHorizontal: 24 },
+  dismissText: { fontSize: 13, color: tc.textMuted, fontFamily: 'Poppins_400Regular' },
+});
