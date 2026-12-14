@@ -14,7 +14,8 @@ import {
   absenceRequestsTable,
   absenceGuardianDecisionsTable,
 } from '@workspace/db';
-import { eq, and, or, desc } from 'drizzle-orm';
+import { eq, and, or, desc, isNull, lt } from 'drizzle-orm';
+import { normalizeGuardianPackages } from './guardianValidation';
 
 export type PinResetStatus =
   | 'pending_guardian_vote'
@@ -47,6 +48,24 @@ export async function createOrReusePinResetRequest(
   ownerName: string,
 ): Promise<PinResetRequest> {
   const oKey = ownerEmail.toLowerCase();
+  const now = Date.now();
+
+  // Expire stale active requests before looking for one to reuse. This also
+  // releases the database-level active-request uniqueness slot.
+  await db
+    .update(absenceRequestsTable)
+    .set({ status: 'expired', completedAt: now })
+    .where(
+      and(
+        eq(absenceRequestsTable.ownerEmail, oKey),
+        eq(absenceRequestsTable.beneficiaryEmail, ''),
+        or(
+          eq(absenceRequestsTable.status, 'pending_guardian_vote'),
+          eq(absenceRequestsTable.status, 'pending_owner'),
+        ),
+        lt(absenceRequestsTable.requestedAt, now - PIN_RESET_EXPIRY_MS),
+      ),
+    );
 
   // Reuse any existing non-terminal request to prevent duplicate active requests.
   const existing = await db
@@ -67,21 +86,45 @@ export async function createOrReusePinResetRequest(
 
   if (existing[0]) return existing[0] as unknown as PinResetRequest;
 
-  const now = Date.now();
   const expiresAt = now + PIN_RESET_EXPIRY_MS;
-  const rows = await db
-    .insert(absenceRequestsTable)
-    .values({
-      ownerEmail: oKey,
-      beneficiaryEmail: '', // PIN-reset marker
-      beneficiaryName: '',
-      ownerName,
-      requestedAt: now,
-      status: 'pending_guardian_vote',
-      ownerNotifCount: 0,
-      ownerAliveToken: null,
-    })
-    .returning();
+  let rows;
+  try {
+    rows = await db
+      .insert(absenceRequestsTable)
+      .values({
+        ownerEmail: oKey,
+        beneficiaryEmail: '', // PIN-reset marker
+        beneficiaryName: '',
+        ownerName,
+        requestedAt: now,
+        status: 'pending_guardian_vote',
+        ownerNotifCount: 0,
+        ownerAliveToken: null,
+      })
+      .returning();
+  } catch (error) {
+    // The partial unique index serializes concurrent active requests. If a
+    // concurrent request won the race, return that existing request instead
+    // of surfacing a duplicate-request error to the caller.
+    if ((error as { code?: string })?.code !== '23505') throw error;
+    const concurrent = await db
+      .select()
+      .from(absenceRequestsTable)
+      .where(
+        and(
+          eq(absenceRequestsTable.ownerEmail, oKey),
+          eq(absenceRequestsTable.beneficiaryEmail, ''),
+          or(
+            eq(absenceRequestsTable.status, 'pending_guardian_vote'),
+            eq(absenceRequestsTable.status, 'pending_owner'),
+          ),
+        ),
+      )
+      .orderBy(desc(absenceRequestsTable.requestedAt))
+      .limit(1);
+    if (concurrent[0]) return concurrent[0] as unknown as PinResetRequest;
+    throw error;
+  }
 
   return {
     ...(rows[0] as unknown as PinResetRequest),
@@ -114,23 +157,49 @@ export async function getLatestPinResetRequest(ownerEmail: string): Promise<PinR
 
 // ── State transitions ─────────────────────────────────────────────────────────
 
-/** Transition to guardian voting phase (idempotent). */
-export async function startGuardianVote(requestId: number): Promise<void> {
-  await db
+/** Transition to guardian voting phase (idempotent, conditional on current state). */
+export async function startGuardianVote(requestId: number): Promise<boolean> {
+  const result = await db
     .update(absenceRequestsTable)
     .set({ status: 'pending_guardian_vote', guardianVoteStartedAt: Date.now() })
-    .where(eq(absenceRequestsTable.id, requestId));
+    .where(
+      and(
+        eq(absenceRequestsTable.id, requestId),
+        or(
+          eq(absenceRequestsTable.status, 'pending_owner'),
+          eq(absenceRequestsTable.status, 'pending_guardian_vote'),
+        ),
+      ),
+    )
+    .returning();
+
+  return result.length > 0;
 }
 
-/** Mark request completed (approved or rejected). */
+/**
+ * Apply a PIN-reset lifecycle transition, only from its valid previous state:
+ *   pending_guardian_vote -> approved | rejected | expired
+ *   approved              -> completed
+ * Returns true only when exactly the conditional row was updated.
+ */
 export async function completePinResetRequest(
   requestId: number,
   outcome: 'approved' | 'rejected' | 'expired' | 'completed',
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const expectedStatus = outcome === 'completed' ? 'approved' : 'pending_guardian_vote';
+
+  const result = await db
     .update(absenceRequestsTable)
     .set({ status: outcome, completedAt: Date.now() })
-    .where(eq(absenceRequestsTable.id, requestId));
+    .where(
+      and(
+        eq(absenceRequestsTable.id, requestId),
+        eq(absenceRequestsTable.status, expectedStatus),
+      ),
+    )
+    .returning();
+
+  return result.length > 0;
 }
 
 // ── Guardian decisions ────────────────────────────────────────────────────────
@@ -141,21 +210,44 @@ export async function createGuardianDecisionSlots(
   guardianEmails: string[],
 ): Promise<Map<string, string>> {
   const tokenMap = new Map<string, string>();
+  const normalizedGuardians = normalizeGuardianPackages(
+    guardianEmails.map((email) => ({ email, encryptedShare: '' })),
+  );
 
-  for (const email of guardianEmails) {
+  for (const { email: guardianKey } of normalizedGuardians) {
     const token = crypto.randomBytes(32).toString('hex');
-    tokenMap.set(email.toLowerCase(), token);
 
     await db
       .insert(absenceGuardianDecisionsTable)
       .values({
         requestId,
-        guardianEmail: email.toLowerCase(),
+        guardianEmail: guardianKey,
         voteToken: token,
         decision: null,
         decidedAt: null,
       })
       .onConflictDoNothing();
+
+    // Always read back the persisted token to guarantee the returned token
+    // matches what was actually stored in the database.
+    const persisted = await db
+      .select()
+      .from(absenceGuardianDecisionsTable)
+      .where(
+        and(
+          eq(absenceGuardianDecisionsTable.requestId, requestId),
+          eq(absenceGuardianDecisionsTable.guardianEmail, guardianKey),
+        ),
+      )
+      .limit(1);
+
+    if (!persisted[0]) {
+      throw new Error(
+        `Failed to persist guardian decision slot for ${guardianKey} on request ${requestId}`,
+      );
+    }
+
+    tokenMap.set(guardianKey, persisted[0].voteToken);
   }
 
   return tokenMap;
@@ -182,21 +274,25 @@ export async function getDecisionByToken(token: string): Promise<{
     : null;
 }
 
-/** Record a guardian's vote. */
+/** Record a guardian's vote. Returns true if the vote was recorded, false if already decided. */
 export async function recordGuardianDecision(
   requestId: number,
   guardianEmail: string,
   decision: 'approve' | 'reject',
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const result = await db
     .update(absenceGuardianDecisionsTable)
     .set({ decision, decidedAt: Date.now() })
     .where(
       and(
         eq(absenceGuardianDecisionsTable.requestId, requestId),
         eq(absenceGuardianDecisionsTable.guardianEmail, guardianEmail.toLowerCase()),
+        isNull(absenceGuardianDecisionsTable.decision),
       ),
-    );
+    )
+    .returning();
+
+  return result.length > 0;
 }
 
 /** Fetch a single PIN-reset request by primary key. */

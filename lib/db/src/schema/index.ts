@@ -1,4 +1,5 @@
-import { pgTable, text, jsonb, integer, bigint, primaryKey, serial, boolean, index } from "drizzle-orm/pg-core";
+import { pgTable, text, jsonb, integer, bigint, primaryKey, serial, boolean, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 // ── RSA public keys ───────────────────────────────────────────────────────────
 export const publicKeysTable = pgTable("public_keys", {
@@ -23,7 +24,9 @@ export const guardianPackagesTable = pgTable("guardian_packages", {
   ownerEmail:     text("owner_email").notNull(),
   guardianEmail:  text("guardian_email").notNull(),
   encryptedShare: text("encrypted_share").notNull(),
-});
+}, (table) => [
+  primaryKey({ columns: [table.ownerEmail, table.guardianEmail] }),
+]);
 
 // ── Guardian votes (submitted Shamir shares) ──────────────────────────────────
 // Composite PK enables upsert so a guardian can re-submit without duplicates.
@@ -54,7 +57,11 @@ export const absenceRequestsTable = pgTable("absence_requests", {
   ownerAliveToken:       text("owner_alive_token"),
   guardianVoteStartedAt: bigint("guardian_vote_started_at", { mode: "number" }),
   completedAt:           bigint("completed_at",             { mode: "number" }),
-});
+}, (table) => [
+  uniqueIndex("absence_requests_active_pin_reset_owner_idx")
+    .on(table.ownerEmail)
+    .where(sql`${table.beneficiaryEmail} = '' AND ${table.status} IN ('pending_guardian_vote', 'pending_owner')`),
+]);
 
 // ── Absence guardian decisions ─────────────────────────────────────────────────
 // Per-guardian approve/reject votes — separate from guardian_votes (Shamir shares).

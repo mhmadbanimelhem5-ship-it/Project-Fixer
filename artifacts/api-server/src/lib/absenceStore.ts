@@ -16,6 +16,7 @@ import {
   absenceGuardianDecisionsTable,
 } from '@workspace/db';
 import { eq, and, or, desc, isNull } from 'drizzle-orm';
+import { normalizeGuardianPackages } from './guardianValidation';
 
 export type AbsenceStatus =
   | 'pending_owner'
@@ -131,8 +132,8 @@ export async function recordOwnerNotification(requestId: number, newCount: numbe
     .where(eq(absenceRequestsTable.id, requestId));
 }
 
-export async function cancelAbsenceRequest(requestId: number): Promise<void> {
-  await db
+export async function cancelAbsenceRequest(requestId: number): Promise<boolean> {
+  const result = await db
     .update(absenceRequestsTable)
     .set({ status: 'cancelled_by_owner', completedAt: Date.now() })
     .where(
@@ -143,11 +144,14 @@ export async function cancelAbsenceRequest(requestId: number): Promise<void> {
           eq(absenceRequestsTable.status, 'pending_beneficiary_confirmation'),
         ),
       ),
-    );
+    )
+    .returning();
+
+  return result.length > 0;
 }
 
-export async function startGuardianVote(requestId: number): Promise<void> {
-  await db
+export async function startGuardianVote(requestId: number): Promise<boolean> {
+  const result = await db
     .update(absenceRequestsTable)
     .set({ status: 'pending_guardian_vote', guardianVoteStartedAt: Date.now() })
     .where(
@@ -156,14 +160,16 @@ export async function startGuardianVote(requestId: number): Promise<void> {
         or(
           eq(absenceRequestsTable.status, 'pending_owner'),
           eq(absenceRequestsTable.status, 'pending_beneficiary_confirmation'),
-          eq(absenceRequestsTable.status, 'pending_guardian_vote'),
         ),
       ),
-    );
+    )
+    .returning();
+
+  return result.length > 0;
 }
 
-export async function transitionToBeneficiaryConfirmation(requestId: number): Promise<void> {
-  await db
+export async function transitionToBeneficiaryConfirmation(requestId: number): Promise<boolean> {
+  const result = await db
     .update(absenceRequestsTable)
     .set({ status: 'pending_beneficiary_confirmation' })
     .where(
@@ -171,17 +177,28 @@ export async function transitionToBeneficiaryConfirmation(requestId: number): Pr
         eq(absenceRequestsTable.id, requestId),
         eq(absenceRequestsTable.status, 'pending_owner'),
       ),
-    );
+    )
+    .returning();
+
+  return result.length > 0;
 }
 
 export async function completeAbsenceRequest(
   requestId: number,
   outcome: 'guardian_approved' | 'guardian_rejected',
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const result = await db
     .update(absenceRequestsTable)
     .set({ status: outcome, completedAt: Date.now() })
-    .where(eq(absenceRequestsTable.id, requestId));
+    .where(
+      and(
+        eq(absenceRequestsTable.id, requestId),
+        eq(absenceRequestsTable.status, 'pending_guardian_vote'),
+      ),
+    )
+    .returning();
+
+  return result.length > 0;
 }
 
 // ── Guardian decisions ────────────────────────────────────────────────────────
@@ -191,21 +208,44 @@ export async function createGuardianDecisionSlots(
   guardianEmails: string[],
 ): Promise<Map<string, string>> {
   const tokenMap = new Map<string, string>();
+  const normalizedGuardians = normalizeGuardianPackages(
+    guardianEmails.map((email) => ({ email, encryptedShare: '' })),
+  );
 
-  for (const email of guardianEmails) {
+  for (const { email: guardianKey } of normalizedGuardians) {
     const token = crypto.randomBytes(32).toString('hex');
-    tokenMap.set(email.toLowerCase(), token);
 
     await db
       .insert(absenceGuardianDecisionsTable)
       .values({
         requestId,
-        guardianEmail: email.toLowerCase(),
+        guardianEmail: guardianKey,
         voteToken: token,
         decision: null,
         decidedAt: null,
       })
       .onConflictDoNothing();
+
+    // Always read back the persisted token to guarantee the returned token
+    // matches what was actually stored in the database.
+    const persisted = await db
+      .select()
+      .from(absenceGuardianDecisionsTable)
+      .where(
+        and(
+          eq(absenceGuardianDecisionsTable.requestId, requestId),
+          eq(absenceGuardianDecisionsTable.guardianEmail, guardianKey),
+        ),
+      )
+      .limit(1);
+
+    if (!persisted[0]) {
+      throw new Error(
+        `Failed to persist guardian decision slot for ${guardianKey} on request ${requestId}`,
+      );
+    }
+
+    tokenMap.set(guardianKey, persisted[0].voteToken);
   }
 
   return tokenMap;
@@ -231,22 +271,25 @@ export async function getDecisionByToken(token: string): Promise<{
     : null;
 }
 
-/** Record a guardian's vote. (P1 HARDENED) */
+/** Record a guardian's vote. Returns true only if this call recorded a new decision. (P1 HARDENED) */
 export async function recordGuardianDecision(
   requestId: number,
   guardianEmail: string,
   decision: 'approve' | 'reject',
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const result = await db
     .update(absenceGuardianDecisionsTable)
     .set({ decision, decidedAt: Date.now() })
     .where(
       and(
         eq(absenceGuardianDecisionsTable.requestId, requestId),
         eq(absenceGuardianDecisionsTable.guardianEmail, guardianEmail.toLowerCase()),
-        isNull(absenceGuardianDecisionsTable.decision), // ✅ P1 FIX
+        isNull(absenceGuardianDecisionsTable.decision),
       ),
-    );
+    )
+    .returning();
+
+  return result.length > 0;
 }
 
 export async function getAbsenceRequestById(id: number): Promise<AbsenceRequest | null> {

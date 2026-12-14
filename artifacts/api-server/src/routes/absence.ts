@@ -39,6 +39,7 @@ import { clerkClient } from '@clerk/express';
 import { requireAuth, requireOwner, requireVaultParticipant, requireBeneficiary } from '../middleware/auth';
 import { validateBody } from '../middleware/validation';
 import { absenceBody, ownerOnlyBody } from '../middleware/schemas';
+import { escapeHtml } from '../lib/html';
 
 const router = Router();
 
@@ -148,7 +149,7 @@ function getBaseUrl(): string {
 function htmlPage(title: string, body: string): string {
   return `<!DOCTYPE html><html dir="rtl" lang="ar">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title}</title>
+<title>${escapeHtml(title)}</title>
 <style>
   *{box-sizing:border-box}
   body{background:#0A0F1E;color:#E2E8F0;font-family:Arial,Helvetica,sans-serif;
@@ -172,13 +173,20 @@ async function triggerGuardianVoteEmails(absReqId: number, ownerEmail: string): 
   const vault = await lookupSealedVault(ownerEmail);
   if (!vault || vault.guardianPackages.length === 0) return 0;
 
-  const guardianEmails = vault.guardianPackages.map((gp) => gp.email).filter(Boolean);
+  const guardianEmails = [...new Set(vault.guardianPackages.map((gp) => gp.email.trim().toLowerCase()).filter(Boolean))];
   if (guardianEmails.length === 0) return 0;
 
   const absReq = await getAbsenceRequestById(absReqId);
   if (!absReq) return 0;
 
-  await startGuardianVote(absReqId);
+  const voteStarted = await startGuardianVote(absReqId);
+  if (!voteStarted) {
+    logger.warn(
+      { requestId: absReqId, ownerEmail, status: absReq.status },
+      'Absence: guardian vote could not be started from the current request state',
+    );
+    return -1;
+  }
 
   const tokenMap = await createGuardianDecisionSlots(absReqId, guardianEmails);
   const base = getBaseUrl();
@@ -220,7 +228,14 @@ async function processAbsenceScheduler(): Promise<{ active: number; processed: n
 
     if (absReq.ownerNotifCount >= MAX_NOTIFICATIONS) {
       try {
-        await transitionToBeneficiaryConfirmation(absReq.id);
+        const transitioned = await transitionToBeneficiaryConfirmation(absReq.id);
+        if (!transitioned) {
+          logger.warn(
+            { requestId: absReq.id, ownerEmail: absReq.ownerEmail, status: absReq.status },
+            'Absence scheduler: request was not moved to beneficiary confirmation from its current state',
+          );
+          continue;
+        }
 
         const pushOk = await sendPushToUserByEmail(
           absReq.beneficiaryEmail,
@@ -442,12 +457,25 @@ router.get('/owner-alive/:token', async (req, res, next) => {
     if (!cancellable) {
       res.status(200).send(htmlPage('تمت المعالجة', `
         <h2 class="green">✅ تمت المعالجة بالفعل</h2>
-        <p>حالة البروتوكول الحالية: <strong>${absReq.status}</strong></p>
+        <p>حالة البروتوكول الحالية: <strong>${escapeHtml(absReq.status)}</strong></p>
       `));
       return;
     }
 
-    await cancelAbsenceRequest(absReq.id);
+    const cancelled = await cancelAbsenceRequest(absReq.id);
+    if (!cancelled) {
+      const refreshed = await getAbsenceRequestById(absReq.id);
+      logger.warn(
+        { requestId: absReq.id, ownerEmail: absReq.ownerEmail, status: refreshed?.status ?? null },
+        'Absence: owner-alive cancellation matched zero rows',
+      );
+      res.status(200).send(htmlPage('تمت المعالجة', `
+        <h2 class="green">✅ تمت المعالجة بالفعل</h2>
+        <p>حالة البروتوكول الحالية: <strong>${escapeHtml(refreshed?.status ?? 'غير معروف')}</strong></p>
+      `));
+      return;
+    }
+
     logger.info(
       { requestId: absReq.id, ownerEmail: absReq.ownerEmail },
       'Absence: owner confirmed alive via email link',
@@ -496,6 +524,10 @@ router.post('/beneficiary-confirm', requireAuth, validateBody(ownerOnlyBody), re
     }
 
     const guardianCount = await triggerGuardianVoteEmails(absReq.id, ownerEmail);
+    if (guardianCount < 0) {
+      res.status(409).json({ message: 'Absence request is not in a state that can start guardian voting' });
+      return;
+    }
     if (guardianCount === 0) {
       res.status(404).json({ message: 'No guardians found for this vault' });
       return;
@@ -543,12 +575,20 @@ router.get('/guardian-vote/:token', async (req, res, next) => {
     if (!absReq || absReq.status !== 'pending_guardian_vote') {
       res.status(200).send(htmlPage('تمت المعالجة', `
         <h2 class="green">✅ تمت معالجة بروتوكول الطوارئ بالفعل</h2>
-        <p>حالة البروتوكول: <strong>${absReq?.status ?? 'غير معروف'}</strong></p>
+        <p>حالة البروتوكول: <strong>${escapeHtml(absReq?.status ?? 'غير معروف')}</strong></p>
       `));
       return;
     }
 
-    await recordGuardianDecision(slot.requestId, slot.guardianEmail, voteParam);
+    const voteRecorded = await recordGuardianDecision(slot.requestId, slot.guardianEmail, voteParam);
+    if (!voteRecorded) {
+      res.status(200).send(htmlPage('تم التصويت', `
+        <h2 class="green">✅ لقد صوّتت بالفعل</h2>
+        <p>تصويتك مُسجَّل. شكراً لك.</p>
+      `));
+      return;
+    }
+
     logger.info(
       { requestId: slot.requestId, guardianEmail: slot.guardianEmail, vote: voteParam },
       'Absence: guardian vote recorded',
@@ -563,25 +603,39 @@ router.get('/guardian-vote/:token', async (req, res, next) => {
       );
 
       if (approvals >= vault.threshold) {
-        await completeAbsenceRequest(slot.requestId, 'guardian_approved');
-
-        const otp = await generateOtp(absReq.ownerEmail, absReq.beneficiaryEmail, OTP_PURPOSES.beneficiaryTransfer);
-        const otpResult = await sendWithRetry('otp-email', absReq.beneficiaryEmail, {
-          ownerName: absReq.ownerName || absReq.ownerEmail,
-          otp,
-        });
-
-        if (otpResult.success) {
-          logger.info(
-            { requestId: slot.requestId, beneficiaryEmail: absReq.beneficiaryEmail },
-            'Absence: OTP sent to beneficiary — guardian threshold reached',
+        const transitioned = await completeAbsenceRequest(slot.requestId, 'guardian_approved');
+        if (!transitioned) {
+          logger.warn(
+            { requestId: slot.requestId },
+            'Absence: guardian threshold reached but state transition was already applied; skipping OTP generation and delivery',
           );
         } else {
-          logger.error(
-            { requestId: slot.requestId, beneficiaryEmail: absReq.beneficiaryEmail, error: otpResult.error },
-            'Absence: failed to send OTP to beneficiary after retries',
-          );
+          const otp = await generateOtp(absReq.ownerEmail, absReq.beneficiaryEmail, OTP_PURPOSES.beneficiaryTransfer);
+          const otpResult = await sendWithRetry('otp-email', absReq.beneficiaryEmail, {
+            ownerName: absReq.ownerName || absReq.ownerEmail,
+            otp,
+          });
+
+          if (otpResult.success) {
+            logger.info(
+              { requestId: slot.requestId, beneficiaryEmail: absReq.beneficiaryEmail },
+              'Absence: OTP sent to beneficiary — guardian threshold reached',
+            );
+          } else {
+            logger.error(
+              { requestId: slot.requestId, beneficiaryEmail: absReq.beneficiaryEmail, error: otpResult.error },
+              'Absence: failed to send OTP to beneficiary after retries',
+            );
+          }
         }
+      }
+    } else if (voteParam === 'reject') {
+      const transitioned = await completeAbsenceRequest(slot.requestId, 'guardian_rejected');
+      if (!transitioned) {
+        logger.warn(
+          { requestId: slot.requestId },
+          'Absence: rejection state transition was already applied; no additional side effect performed',
+        );
       }
     }
 
@@ -619,6 +673,14 @@ router.post('/start-vote', requireAuth, validateBody(ownerOnlyBody), requireBene
     }
 
     const guardianCount = await triggerGuardianVoteEmails(absReq.id, ownerEmail);
+    if (guardianCount < 0) {
+      res.status(409).json({ message: 'Absence request is not in a state that can start guardian voting' });
+      return;
+    }
+    if (guardianCount === 0) {
+      res.status(404).json({ message: 'No guardians found for this vault' });
+      return;
+    }
 
     logger.info(
       { requestId: absReq.id, ownerEmail, guardianCount },
@@ -685,7 +747,16 @@ router.post('/cancel', requireAuth, validateBody(ownerOnlyBody), requireOwner('o
       return;
     }
 
-    await cancelAbsenceRequest(absReq.id);
+    const cancelled = await cancelAbsenceRequest(absReq.id);
+    if (!cancelled) {
+      logger.warn(
+        { requestId: absReq.id, ownerEmail },
+        'Absence: cancellation matched zero rows',
+      );
+      res.status(409).json({ success: false, message: 'Absence request is no longer cancellable' });
+      return;
+    }
+
     logger.info({ requestId: absReq.id, ownerEmail }, 'Absence: owner cancelled via app');
 
     res.json({ success: true });

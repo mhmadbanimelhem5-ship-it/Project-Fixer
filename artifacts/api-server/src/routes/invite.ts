@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { getToken, updateTokenStatus } from '../lib/emailService';
+import { escapeHtml } from '../lib/html';
 
 const router = Router();
 
@@ -8,7 +9,7 @@ function page(titleText: string, icon: string, bodyHtml: string): string {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>${titleText} — Auryx</title>
+  <title>${escapeHtml(titleText)} — Auryx</title>
   <style>
     *{box-sizing:border-box}
     body{background:#0A0F1E;color:#E2E8F0;font-family:Arial,Helvetica,sans-serif;margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
@@ -26,7 +27,7 @@ function page(titleText: string, icon: string, bodyHtml: string): string {
     <div class="logo">⬡ Auryx</div>
     <div class="tagline">عالمك. محمي للأبد.</div>
     <div class="icon">${icon}</div>
-    <h1>${titleText}</h1>
+    <h1>${escapeHtml(titleText)}</h1>
     ${bodyHtml}
     <div class="footer">هذا رد تلقائي — لا تحتاج لاتخاذ أي إجراء آخر.</div>
   </div>
@@ -59,8 +60,8 @@ router.get('/accept/:token', async (req, res) => {
     await updateTokenStatus(req.params.token, 'accepted');
 
     const msg = inv.type === 'guardian-invite'
-      ? `وافقت على أن تكون وصياً على بيانات الخزنة الخاصة بـ <strong style="color:#D4AF37">${inv.ownerName}</strong>.`
-      : `وافقت على أن تكون المستفيد النهائي لخزنة <strong style="color:#D4AF37">${inv.ownerName}</strong>.`;
+      ? `وافقت على أن تكون وصياً على بيانات الخزنة الخاصة بـ <strong style="color:#D4AF37">${escapeHtml(inv.ownerName)}</strong>.`
+      : `وافقت على أن تكون المستفيد النهائي لخزنة <strong style="color:#D4AF37">${escapeHtml(inv.ownerName)}</strong>.`;
 
     res.send(page('تمت الموافقة', '✅', `<p>${msg}</p><p>سيتم إخطار صاحب الخزنة قريباً.</p>`));
   } catch (err) {
@@ -90,7 +91,7 @@ router.get('/reject/:token', async (req, res) => {
 
     res.send(
       page('تم الرفض', '🚫',
-        `<p>تم رفض الدعوة من <strong style="color:#D4AF37">${inv.ownerName}</strong>.</p>` +
+        `<p>تم رفض الدعوة من <strong style="color:#D4AF37">${escapeHtml(inv.ownerName)}</strong>.</p>` +
         `<p>لن يتم تعيينك ${inv.type === 'guardian-invite' ? 'وصياً' : 'مستفيداً نهائياً'}.</p>`)
     );
   } catch (err) {

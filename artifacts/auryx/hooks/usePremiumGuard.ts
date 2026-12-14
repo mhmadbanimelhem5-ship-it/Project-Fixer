@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Purchases from 'react-native-purchases';
 import { useRouter } from 'expo-router';
+import { useUser } from '@clerk/expo';
 
 export type PremiumFeature =
   | 'secrets_limit'
@@ -11,6 +12,12 @@ export type PremiumFeature =
 
 export function usePremiumGuard() {
   const router = useRouter();
+  const { user } = useUser();
+  // ← علم المراجع: يُضبط خادميًا فقط (Clerk publicMetadata).
+  // العميل لا يستطيع كتابة publicMetadata ⇒ غير قابل للتزوير من التطبيق.
+  const isReviewer =
+    (user?.publicMetadata as Record<string, unknown> | undefined)?.reviewer === true;
+
   const [isPremium, setIsPremium] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
@@ -41,7 +48,11 @@ export function usePremiumGuard() {
     };
   }, []);
 
+  const hasPremiumAccess = isPremium || isReviewer;
+
   const checkAndGate = useCallback(async (feature: PremiumFeature): Promise<boolean> => {
+    // ← المراجع: وصول كامل بدون paywall وبدون حد، حتى أثناء تحميل الاشتراك
+    if (isReviewer) return true;
     if (isLoading) return false;
     if (isPremium) return true;
 
@@ -52,10 +63,10 @@ export function usePremiumGuard() {
     });
 
     return false;
-  }, [router, isPremium, isLoading]);
+  }, [router, isPremium, isLoading, isReviewer]);
 
   return {
-    isPremium,
+    isPremium: hasPremiumAccess,
     isLoading,
     checkAndGate,
     refreshStatus: async () => {

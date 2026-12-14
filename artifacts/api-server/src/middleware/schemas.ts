@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { guardianPackageValidationError } from "../lib/guardianValidation";
 
 const email = z.string().trim().toLowerCase().email().max(320);
 const nonEmptyText = z.string().trim().min(1).max(500);
@@ -25,6 +26,11 @@ export const sealVaultBody = z.object({
     encryptedShare: z.string().min(1).max(100_000),
   })).max(100),
   threshold: z.number().int().min(1).max(100),
+}).superRefine((value, ctx) => {
+  const message = guardianPackageValidationError(value.guardianPackages, value.threshold);
+  if (message) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['guardianPackages'], message });
+  }
 });
 
 export const otpRequestBody = z.object({

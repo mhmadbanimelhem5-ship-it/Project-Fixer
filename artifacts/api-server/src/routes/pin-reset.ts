@@ -30,6 +30,7 @@ import { logger } from '../lib/logger';
 import { requireAuth, requireVaultParticipant } from '../middleware/auth';
 import { validateBody } from '../middleware/validation';
 import { ownerOnlyBody } from '../middleware/schemas';
+import { escapeHtml } from '../lib/html';
 
 const router = Router();
 
@@ -54,7 +55,7 @@ function getBaseUrl(): string {
 function htmlPage(title: string, body: string): string {
   return `<!DOCTYPE html><html dir="rtl" lang="ar">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title}</title>
+<title>${escapeHtml(title)}</title>
 <style>
   *{box-sizing:border-box}
   body{background:#0A0F1E;color:#E2E8F0;font-family:Arial,Helvetica,sans-serif;
@@ -87,14 +88,19 @@ router.post('/request', requireAuth, validateBody(ownerOnlyBody), requireVaultPa
       return;
     }
 
-    const guardianEmails = vault.guardianPackages.map((gp) => gp.email).filter(Boolean);
+    const guardianEmails = [...new Set(vault.guardianPackages.map((gp) => gp.email.trim().toLowerCase()).filter(Boolean))];
 
     // Create or reuse the request
     const pinReq = await createOrReusePinResetRequest(ownerEmail, ownerName);
 
     // If it's a new request (just created), start voting and send emails
     if (pinReq.guardianVoteStartedAt === null) {
-      await startGuardianVote(pinReq.id);
+      const voteStarted = await startGuardianVote(pinReq.id);
+      if (!voteStarted) {
+        logger.warn({ requestId: pinReq.id, ownerEmail }, 'PIN-Reset: guardian vote could not be started from the current request state');
+        res.status(409).json({ success: false, message: 'PIN-reset request is not in a votable state' });
+        return;
+      }
       const tokenMap = await createGuardianDecisionSlots(pinReq.id, guardianEmails);
       const base = getBaseUrl();
       const linkMap = new Map<string, { approveUrl: string; rejectUrl: string }>();
@@ -135,19 +141,25 @@ router.get('/status/:ownerEmail', requireAuth, requireVaultParticipant(), async 
 
     // Check expiry
     if (Date.now() > pinReq.expiresAt && pinReq.status === 'pending_guardian_vote') {
-      await completePinResetRequest(pinReq.id, 'expired');
-      res.json({
-        requestId: pinReq.id,
-        status: 'expired',
-        threshold: 0,
-        approvals: 0,
-        rejections: 0,
-        quorumReached: false,
-        otpSent: false,
-        expiresAt: pinReq.expiresAt,
-        decisions: [],
-      });
-      return;
+      const expired = await completePinResetRequest(pinReq.id, 'expired');
+      if (expired) {
+        res.json({
+          requestId: pinReq.id,
+          status: 'expired',
+          threshold: 0,
+          approvals: 0,
+          rejections: 0,
+          quorumReached: false,
+          otpSent: false,
+          expiresAt: pinReq.expiresAt,
+          decisions: [],
+        });
+        return;
+      }
+
+      // Another request already changed the state; refresh before reporting status.
+      const refreshed = await getPinResetRequestById(pinReq.id);
+      if (refreshed) Object.assign(pinReq, refreshed);
     }
 
     const decisions = await getGuardianDecisions(pinReq.id);
@@ -197,11 +209,16 @@ router.get('/guardian-vote/:token', async (req, res, next) => {
 
     const pinReq = await getPinResetRequestById(slot.requestId);
     if (!pinReq || pinReq.status !== 'pending_guardian_vote') {
-      res.status(200).send(htmlPage('تمت المعالجة', `<h2 class="green">✅ تمت معالجة هذا الطلب بالفعل</h2><p>الحالة الحالية: <strong>${pinReq?.status ?? 'غير معروف'}</strong></p>`));
+      res.status(200).send(htmlPage('تمت المعالجة', `<h2 class="green">✅ تمت معالجة هذا الطلب بالفعل</h2><p>الحالة الحالية: <strong>${escapeHtml(pinReq?.status ?? 'غير معروف')}</strong></p>`));
       return;
     }
 
-    await recordGuardianDecision(slot.requestId, slot.guardianEmail, voteParam);
+    const voteRecorded = await recordGuardianDecision(slot.requestId, slot.guardianEmail, voteParam);
+    if (!voteRecorded) {
+      res.status(200).send(htmlPage('تم التصويت', `<h2 class="green">✅ لقد صوّتت بالفعل</h2><p>تصويتك مُسجَّل. شكراً لك.</p>`));
+      return;
+    }
+
     logger.info({ requestId: slot.requestId, guardianEmail: slot.guardianEmail, vote: voteParam }, 'PIN-Reset: guardian vote recorded');
 
     // Check quorum
@@ -210,15 +227,26 @@ router.get('/guardian-vote/:token', async (req, res, next) => {
       const threshold = pinReq ? (await lookupSealedVault(pinReq.ownerEmail))?.threshold ?? 1 : 1;
 
       if (approvals >= threshold) {
-        await completePinResetRequest(slot.requestId, 'approved');
+        const transitioned = await completePinResetRequest(slot.requestId, 'approved');
+        if (!transitioned) {
+          logger.warn({ requestId: slot.requestId, ownerEmail: pinReq.ownerEmail }, 'PIN-Reset: quorum reached but state transition was already applied; skipping OTP generation and delivery');
+        } else {
+          // Generate OTP specifically for PIN reset (using 'pin-reset-owner' as beneficiary marker)
+          const otp = await generateOtp(pinReq.ownerEmail, 'pin-reset-owner', OTP_PURPOSES.pinReset);
 
-        // Generate OTP specifically for PIN reset (using 'pin-reset-owner' as beneficiary marker)
-        const otp = await generateOtp(pinReq.ownerEmail, 'pin-reset-owner', OTP_PURPOSES.pinReset);
+          // Send the OTP email to the owner using the robust retry mechanism
+          await sendWithRetry('otp-email', pinReq.ownerEmail, { ownerName: pinReq.ownerName, otp });
 
-        // Send the OTP email to the owner using the robust retry mechanism
-        await sendWithRetry('otp-email', pinReq.ownerEmail, { ownerName: pinReq.ownerName, otp });
-
-        logger.info({ requestId: slot.requestId, ownerEmail: pinReq.ownerEmail }, 'PIN-Reset: quorum reached, OTP generated and emailed successfully');
+          logger.info({ requestId: slot.requestId, ownerEmail: pinReq.ownerEmail }, 'PIN-Reset: quorum reached, OTP generated and emailed successfully');
+        }
+      }
+    } else if (voteParam === 'reject') {
+      const transitioned = await completePinResetRequest(slot.requestId, 'rejected');
+      if (!transitioned) {
+        logger.warn(
+          { requestId: slot.requestId, ownerEmail: pinReq.ownerEmail },
+          'PIN-Reset: rejection state transition was already applied; no additional side effect performed',
+        );
       }
     }
 
@@ -279,13 +307,22 @@ router.post('/complete', requireAuth, requireVaultParticipant(), async (req, res
     // Invalidate the token immediately (one-time use)
     resetTokens.delete(resetToken);
 
-    // Mark the request as completed in DB
+    // Mark the request as completed in DB (approved -> completed only)
     const pinReq = await getLatestPinResetRequest(ownerEmail);
-    if (pinReq && pinReq.status === 'approved') {
-      await completePinResetRequest(pinReq.id, 'completed');
-      logger.info({ ownerEmail, requestId: pinReq.id }, 'PIN-Reset: process completed successfully');
+    if (!pinReq || pinReq.status !== 'approved') {
+      logger.warn({ ownerEmail, requestId: pinReq?.id, status: pinReq?.status }, 'PIN-Reset: completion rejected because the latest request is not approved');
+      res.status(409).json({ success: false, error: 'PIN-reset request is not approved' });
+      return;
     }
 
+    const completed = await completePinResetRequest(pinReq.id, 'completed');
+    if (!completed) {
+      logger.warn({ ownerEmail, requestId: pinReq.id }, 'PIN-Reset: approved -> completed transition was already applied or conflicts with a concurrent update');
+      res.status(409).json({ success: false, error: 'PIN-reset request has already been completed' });
+      return;
+    }
+
+    logger.info({ ownerEmail, requestId: pinReq.id }, 'PIN-Reset: process completed successfully');
     res.json({ success: true });
   } catch (err) {
     next(err);

@@ -3,8 +3,6 @@
  *
  * C7 hardening: each flow declares an explicit purpose. One active OTP per
  * (owner, purpose) pair — flows can no longer invalidate each other.
- * Legacy rows (purpose IS NULL) remain verifiable via beneficiaryEmail only
- * for one TTL window after migration.
  *
  * P1-2 hardening:
  *   - Codes stored as SHA-256 hashes (never plaintext in DB)
@@ -14,7 +12,7 @@
 
 import crypto from 'crypto';
 import { db, otpsTable } from '@workspace/db';
-import { and, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, eq, gt, lt, or, sql } from 'drizzle-orm';
 
 // P1-2 note: 15 minutes is the server-side truth. The client UI label of
 // "48 hours" is outdated — update the string in legacyTransfer.ts / received-vault.tsx.
@@ -124,8 +122,7 @@ export type OtpVerifyResult =
         | 'already_used'
         | 'max_attempts'
         | 'wrong_code'
-        | 'wrong_beneficiary'
-        | 'wrong_purpose';
+        | 'wrong_beneficiary';
     };
 
 /** Verify an OTP with atomic consumption, purpose binding and attempt limit. */
@@ -143,15 +140,11 @@ export async function verifyOtp(
   const rows = await db
     .select()
     .from(otpsTable)
-    .where(and(eq(otpsTable.ownerEmail, ownerKey), or(eq(otpsTable.purpose, purpose), isNull(otpsTable.purpose))))
+    .where(and(eq(otpsTable.ownerEmail, ownerKey), eq(otpsTable.purpose, purpose)))
     .limit(1);
 
   const entry = rows[0];
   if (!entry) return { ok: false, reason: 'not_found' };
-
-  if (entry.purpose !== null && entry.purpose !== purpose) {
-    return { ok: false, reason: 'wrong_purpose' };
-  }
 
   const now = Date.now();
   if (now > entry.expiresAt) return { ok: false, reason: 'expired' };

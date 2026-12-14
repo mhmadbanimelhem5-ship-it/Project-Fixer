@@ -13,6 +13,7 @@ type JWK = Record<string, any>;
 
 import { db, publicKeysTable, sealedVaultsTable, guardianPackagesTable, guardianVotesTable } from '@workspace/db';
 import { eq, and, or } from 'drizzle-orm';
+import { guardianPackageValidationError, normalizeGuardianPackages } from './guardianValidation';
 
 // ── Public keys ───────────────────────────────────────────────────────────────
 
@@ -105,39 +106,45 @@ export interface SealedVault {
 
 export async function storeSealedVault(ownerEmail: string, vault: SealedVault): Promise<void> {
   const key = ownerEmail.toLowerCase();
+  const guardianPackages = normalizeGuardianPackages(vault.guardianPackages);
+  const validationError = guardianPackageValidationError(guardianPackages, vault.threshold);
+  if (validationError) throw new Error(validationError);
 
-  await db
-    .insert(sealedVaultsTable)
-    .values({
-      ownerEmail: key,
-      beneficiaryEmail: vault.beneficiaryEmail.toLowerCase(),
-      encryptedBlob: vault.encryptedBlob,
-      benefEncryptedKey: vault.benefEncryptedKey ?? null,
-      threshold: vault.threshold,
-      sealedAt: vault.sealedAt,
-    })
-    .onConflictDoUpdate({
-      target: sealedVaultsTable.ownerEmail,
-      set: {
+  await db.transaction(async (tx) => {
+    // Upsert the sealed vault record
+    await tx
+      .insert(sealedVaultsTable)
+      .values({
+        ownerEmail: key,
         beneficiaryEmail: vault.beneficiaryEmail.toLowerCase(),
         encryptedBlob: vault.encryptedBlob,
         benefEncryptedKey: vault.benefEncryptedKey ?? null,
         threshold: vault.threshold,
         sealedAt: vault.sealedAt,
-      },
-    });
+      })
+      .onConflictDoUpdate({
+        target: sealedVaultsTable.ownerEmail,
+        set: {
+          beneficiaryEmail: vault.beneficiaryEmail.toLowerCase(),
+          encryptedBlob: vault.encryptedBlob,
+          benefEncryptedKey: vault.benefEncryptedKey ?? null,
+          threshold: vault.threshold,
+          sealedAt: vault.sealedAt,
+        },
+      });
 
-  // Replace guardian packages atomically (delete + re-insert)
-  await db.delete(guardianPackagesTable).where(eq(guardianPackagesTable.ownerEmail, key));
-  if (vault.guardianPackages.length > 0) {
-    await db.insert(guardianPackagesTable).values(
-      vault.guardianPackages.map(g => ({
-        ownerEmail: key,
-        guardianEmail: g.email.toLowerCase(),
-        encryptedShare: g.encryptedShare,
-      })),
-    );
-  }
+    // Replace guardian packages atomically (delete + re-insert)
+    await tx.delete(guardianPackagesTable).where(eq(guardianPackagesTable.ownerEmail, key));
+    if (guardianPackages.length > 0) {
+      await tx.insert(guardianPackagesTable).values(
+        guardianPackages.map(g => ({
+          ownerEmail: key,
+          guardianEmail: g.email.toLowerCase(),
+          encryptedShare: g.encryptedShare,
+        })),
+      );
+    }
+  });
 }
 
 export async function lookupSealedVault(ownerEmail: string): Promise<SealedVault | undefined> {
