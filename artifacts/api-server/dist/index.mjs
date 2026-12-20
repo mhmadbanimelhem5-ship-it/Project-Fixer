@@ -18635,8 +18635,8 @@ var require_escape_html = __commonJS({
   "../../node_modules/.pnpm/escape-html@1.0.3/node_modules/escape-html/index.js"(exports, module) {
     "use strict";
     var matchHtmlRegExp = /["'&<>]/;
-    module.exports = escapeHtml2;
-    function escapeHtml2(string) {
+    module.exports = escapeHtml3;
+    function escapeHtml3(string) {
       var str2 = "" + string;
       var match2 = matchHtmlRegExp.exec(str2);
       if (!match2) {
@@ -18767,13 +18767,13 @@ var require_finalhandler = __commonJS({
     "use strict";
     var debug7 = require_src()("finalhandler");
     var encodeUrl = require_encodeurl();
-    var escapeHtml2 = require_escape_html();
+    var escapeHtml3 = require_escape_html();
     var onFinished = require_on_finished();
     var parseUrl = require_parseurl();
     var statuses = require_statuses();
     var isFinished = onFinished.isFinished;
     function createHtmlDocument(message) {
-      var body = escapeHtml2(message).replaceAll("\n", "<br>").replaceAll("  ", " &nbsp;");
+      var body = escapeHtml3(message).replaceAll("\n", "<br>").replaceAll("  ", " &nbsp;");
       return '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>Error</title>\n</head>\n<body>\n<pre>' + body + "</pre>\n</body>\n</html>\n";
     }
     module.exports = finalhandler;
@@ -22773,7 +22773,7 @@ var require_send = __commonJS({
     var createError = require_http_errors();
     var debug7 = require_src()("send");
     var encodeUrl = require_encodeurl();
-    var escapeHtml2 = require_escape_html();
+    var escapeHtml3 = require_escape_html();
     var etag = require_etag();
     var fresh = require_fresh();
     var fs = __require("fs");
@@ -22826,7 +22826,7 @@ var require_send = __commonJS({
       }
       var res = this.res;
       var msg = statuses.message[status] || String(status);
-      var doc = createHtmlDocument("Error", escapeHtml2(msg));
+      var doc = createHtmlDocument("Error", escapeHtml3(msg));
       clearHeaders(res);
       if (err && err.headers) {
         setHeaders(res, err.headers);
@@ -22926,7 +22926,7 @@ var require_send = __commonJS({
         return;
       }
       var loc = encodeUrl(collapseLeadingSlashes(this.path + "/"));
-      var doc = createHtmlDocument("Redirecting", "Redirecting to " + escapeHtml2(loc));
+      var doc = createHtmlDocument("Redirecting", "Redirecting to " + escapeHtml3(loc));
       res.statusCode = 301;
       res.setHeader("Content-Type", "text/html; charset=UTF-8");
       res.setHeader("Content-Length", Buffer.byteLength(doc));
@@ -23330,7 +23330,7 @@ var require_response = __commonJS({
     var createError = require_http_errors();
     var deprecate = require_depd()("express");
     var encodeUrl = require_encodeurl();
-    var escapeHtml2 = require_escape_html();
+    var escapeHtml3 = require_escape_html();
     var http = __require("node:http");
     var onFinished = require_on_finished();
     var mime = require_mime_types();
@@ -23669,7 +23669,7 @@ var require_response = __commonJS({
           body = statuses.message[status] + ". Redirecting to " + address;
         },
         html: function() {
-          var u = escapeHtml2(address);
+          var u = escapeHtml3(address);
           body = "<p>" + statuses.message[status] + ". Redirecting to " + u + "</p>";
         },
         default: function() {
@@ -23797,7 +23797,7 @@ var require_serve_static = __commonJS({
   "../../node_modules/.pnpm/serve-static@2.2.1/node_modules/serve-static/index.js"(exports, module) {
     "use strict";
     var encodeUrl = require_encodeurl();
-    var escapeHtml2 = require_escape_html();
+    var escapeHtml3 = require_escape_html();
     var parseUrl = require_parseurl();
     var resolve = __require("path").resolve;
     var send = require_send();
@@ -23883,7 +23883,7 @@ var require_serve_static = __commonJS({
         originalUrl.path = null;
         originalUrl.pathname = collapseLeadingSlashes(originalUrl.pathname + "/");
         var loc = encodeUrl(url.format(originalUrl));
-        var doc = createHtmlDocument("Redirecting", "Redirecting to " + escapeHtml2(loc));
+        var doc = createHtmlDocument("Redirecting", "Redirecting to " + escapeHtml3(loc));
         res.statusCode = 301;
         res.setHeader("Content-Type", "text/html; charset=UTF-8");
         res.setHeader("Content-Length", Buffer.byteLength(doc));
@@ -28323,7 +28323,7 @@ var require_pino = __commonJS({
     function pinoBundlerAbsolutePath(p) {
       try {
         const path = __require("path");
-        const outputDir = "/home/runner/workspace/artifacts/api-server/dist";
+        const outputDir = "/workspace/artifacts/api-server/dist";
         return path.resolve(outputDir, p.replace(/^\.\//, ""));
       } catch (e) {
         const f = new Function("p", "return new URL(p, import.meta.url).pathname");
@@ -35346,23 +35346,23 @@ var require_helpers = __commonJS({
   "../../node_modules/.pnpm/ip-address@10.3.1/node_modules/ip-address/dist/v6/helpers.js"(exports) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
-    exports.escapeHtml = escapeHtml2;
+    exports.escapeHtml = escapeHtml3;
     exports.spanAllZeroes = spanAllZeroes;
     exports.spanAll = spanAll;
     exports.spanLeadingZeroes = spanLeadingZeroes;
     exports.simpleGroup = simpleGroup;
-    function escapeHtml2(s2) {
+    function escapeHtml3(s2) {
       return s2.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     }
     function spanAllZeroes(s2) {
-      return escapeHtml2(s2).replace(/(0+)/g, '<span class="zero">$1</span>');
+      return escapeHtml3(s2).replace(/(0+)/g, '<span class="zero">$1</span>');
     }
     function spanAll(s2, offset = 0) {
       const letters = s2.split("");
-      return letters.map((n, i) => `<span class="digit value-${escapeHtml2(n)} position-${i + offset}">${spanAllZeroes(n)}</span>`).join("");
+      return letters.map((n, i) => `<span class="digit value-${escapeHtml3(n)} position-${i + offset}">${spanAllZeroes(n)}</span>`).join("");
     }
     function spanLeadingZeroesSimple(group) {
-      return escapeHtml2(group).replace(/^(0+)/, '<span class="zero">$1</span>');
+      return escapeHtml3(group).replace(/^(0+)/, '<span class="zero">$1</span>');
     }
     function spanLeadingZeroes(address) {
       const groups = address.split(":");
@@ -47580,6 +47580,9 @@ var Index = class {
 function index(name) {
   return new IndexBuilderOn(false, name);
 }
+function uniqueIndex(name) {
+  return new IndexBuilderOn(true, name);
+}
 
 // ../../node_modules/.pnpm/drizzle-orm@0.45.2_@opentelemetry+api@1.9.1_@types+pg@8.20.0_pg@8.22.0/node_modules/drizzle-orm/pg-core/primary-keys.js
 function primaryKey(...config) {
@@ -51653,7 +51656,9 @@ var guardianPackagesTable = pgTable("guardian_packages", {
   ownerEmail: text("owner_email").notNull(),
   guardianEmail: text("guardian_email").notNull(),
   encryptedShare: text("encrypted_share").notNull()
-});
+}, (table) => [
+  primaryKey({ columns: [table.ownerEmail, table.guardianEmail] })
+]);
 var guardianVotesTable = pgTable(
   "guardian_votes",
   {
@@ -51678,7 +51683,9 @@ var absenceRequestsTable = pgTable("absence_requests", {
   ownerAliveToken: text("owner_alive_token"),
   guardianVoteStartedAt: bigint("guardian_vote_started_at", { mode: "number" }),
   completedAt: bigint("completed_at", { mode: "number" })
-});
+}, (table) => [
+  uniqueIndex("absence_requests_active_pin_reset_owner_idx").on(table.ownerEmail).where(sql`${table.beneficiaryEmail} = '' AND ${table.status} IN ('pending_guardian_vote', 'pending_owner')`)
+]);
 var absenceGuardianDecisionsTable = pgTable(
   "absence_guardian_decisions",
   {
@@ -51892,6 +51899,33 @@ var health_default = router;
 // src/routes/email.ts
 var import_express3 = __toESM(require_express2(), 1);
 
+// src/lib/guardianValidation.ts
+function normalizeGuardianPackages(guardianPackages) {
+  const seen = /* @__PURE__ */ new Set();
+  return guardianPackages.map((guardian) => {
+    const email2 = guardian.email.trim().toLowerCase();
+    if (!email2) throw new Error("Guardian email is required");
+    if (seen.has(email2)) {
+      throw new Error(`Duplicate guardian package for ${email2}`);
+    }
+    seen.add(email2);
+    return { ...guardian, email: email2 };
+  });
+}
+function guardianPackageValidationError(guardianPackages, threshold) {
+  const normalizedEmails = guardianPackages.map((guardian) => guardian.email.trim().toLowerCase());
+  if (!Number.isInteger(threshold) || threshold < 1) {
+    return "threshold must be a positive integer";
+  }
+  if (new Set(normalizedEmails).size !== normalizedEmails.length) {
+    return "guardianPackages must contain unique guardian emails";
+  }
+  if (threshold > normalizedEmails.length) {
+    return "threshold cannot exceed the number of unique guardian packages";
+  }
+  return null;
+}
+
 // src/lib/keyStore.ts
 async function storePublicKey(email2, jwk) {
   const key = email2.toLowerCase();
@@ -51933,33 +51967,38 @@ async function canAccessPublicKey(requesterEmail, targetEmail) {
 }
 async function storeSealedVault(ownerEmail, vault) {
   const key = ownerEmail.toLowerCase();
-  await db.insert(sealedVaultsTable).values({
-    ownerEmail: key,
-    beneficiaryEmail: vault.beneficiaryEmail.toLowerCase(),
-    encryptedBlob: vault.encryptedBlob,
-    benefEncryptedKey: vault.benefEncryptedKey ?? null,
-    threshold: vault.threshold,
-    sealedAt: vault.sealedAt
-  }).onConflictDoUpdate({
-    target: sealedVaultsTable.ownerEmail,
-    set: {
+  const guardianPackages = normalizeGuardianPackages(vault.guardianPackages);
+  const validationError = guardianPackageValidationError(guardianPackages, vault.threshold);
+  if (validationError) throw new Error(validationError);
+  await db.transaction(async (tx) => {
+    await tx.insert(sealedVaultsTable).values({
+      ownerEmail: key,
       beneficiaryEmail: vault.beneficiaryEmail.toLowerCase(),
       encryptedBlob: vault.encryptedBlob,
       benefEncryptedKey: vault.benefEncryptedKey ?? null,
       threshold: vault.threshold,
       sealedAt: vault.sealedAt
+    }).onConflictDoUpdate({
+      target: sealedVaultsTable.ownerEmail,
+      set: {
+        beneficiaryEmail: vault.beneficiaryEmail.toLowerCase(),
+        encryptedBlob: vault.encryptedBlob,
+        benefEncryptedKey: vault.benefEncryptedKey ?? null,
+        threshold: vault.threshold,
+        sealedAt: vault.sealedAt
+      }
+    });
+    await tx.delete(guardianPackagesTable).where(eq(guardianPackagesTable.ownerEmail, key));
+    if (guardianPackages.length > 0) {
+      await tx.insert(guardianPackagesTable).values(
+        guardianPackages.map((g) => ({
+          ownerEmail: key,
+          guardianEmail: g.email.toLowerCase(),
+          encryptedShare: g.encryptedShare
+        }))
+      );
     }
   });
-  await db.delete(guardianPackagesTable).where(eq(guardianPackagesTable.ownerEmail, key));
-  if (vault.guardianPackages.length > 0) {
-    await db.insert(guardianPackagesTable).values(
-      vault.guardianPackages.map((g) => ({
-        ownerEmail: key,
-        guardianEmail: g.email.toLowerCase(),
-        encryptedShare: g.encryptedShare
-      }))
-    );
-  }
 }
 async function lookupSealedVault(ownerEmail) {
   const key = ownerEmail.toLowerCase();
@@ -68454,6 +68493,11 @@ var sealVaultBody = external_exports.object({
     encryptedShare: external_exports.string().min(1).max(1e5)
   })).max(100),
   threshold: external_exports.number().int().min(1).max(100)
+}).superRefine((value, ctx) => {
+  const message = guardianPackageValidationError(value.guardianPackages, value.threshold);
+  if (message) {
+    ctx.addIssue({ code: external_exports.ZodIssueCode.custom, path: ["guardianPackages"], message });
+  }
 });
 var otpRequestBody = external_exports.object({
   beneficiaryEmail: email,
@@ -68753,13 +68797,21 @@ var email_default = router2;
 
 // src/routes/invite.ts
 var import_express4 = __toESM(require_express2(), 1);
+
+// src/lib/html.ts
+function escapeHtml2(unsafe) {
+  if (unsafe == null) return "";
+  return String(unsafe).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+}
+
+// src/routes/invite.ts
 var router3 = (0, import_express4.Router)();
 function page(titleText, icon, bodyHtml) {
   return `<!DOCTYPE html><html dir="rtl" lang="ar">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>${titleText} \u2014 Auryx</title>
+  <title>${escapeHtml2(titleText)} \u2014 Auryx</title>
   <style>
     *{box-sizing:border-box}
     body{background:#0A0F1E;color:#E2E8F0;font-family:Arial,Helvetica,sans-serif;margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
@@ -68777,7 +68829,7 @@ function page(titleText, icon, bodyHtml) {
     <div class="logo">\u2B21 Auryx</div>
     <div class="tagline">\u0639\u0627\u0644\u0645\u0643. \u0645\u062D\u0645\u064A \u0644\u0644\u0623\u0628\u062F.</div>
     <div class="icon">${icon}</div>
-    <h1>${titleText}</h1>
+    <h1>${escapeHtml2(titleText)}</h1>
     ${bodyHtml}
     <div class="footer">\u0647\u0630\u0627 \u0631\u062F \u062A\u0644\u0642\u0627\u0626\u064A \u2014 \u0644\u0627 \u062A\u062D\u062A\u0627\u062C \u0644\u0627\u062A\u062E\u0627\u0630 \u0623\u064A \u0625\u062C\u0631\u0627\u0621 \u0622\u062E\u0631.</div>
   </div>
@@ -68800,7 +68852,7 @@ router3.get("/accept/:token", async (req, res) => {
       return void res.send(page("\u062A\u0645 \u0627\u0644\u0631\u062F \u0645\u0633\u0628\u0642\u0627\u064B", "\u2139\uFE0F", `<p>${msg2}</p>`));
     }
     await updateTokenStatus(req.params.token, "accepted");
-    const msg = inv.type === "guardian-invite" ? `\u0648\u0627\u0641\u0642\u062A \u0639\u0644\u0649 \u0623\u0646 \u062A\u0643\u0648\u0646 \u0648\u0635\u064A\u0627\u064B \u0639\u0644\u0649 \u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u062E\u0632\u0646\u0629 \u0627\u0644\u062E\u0627\u0635\u0629 \u0628\u0640 <strong style="color:#D4AF37">${inv.ownerName}</strong>.` : `\u0648\u0627\u0641\u0642\u062A \u0639\u0644\u0649 \u0623\u0646 \u062A\u0643\u0648\u0646 \u0627\u0644\u0645\u0633\u062A\u0641\u064A\u062F \u0627\u0644\u0646\u0647\u0627\u0626\u064A \u0644\u062E\u0632\u0646\u0629 <strong style="color:#D4AF37">${inv.ownerName}</strong>.`;
+    const msg = inv.type === "guardian-invite" ? `\u0648\u0627\u0641\u0642\u062A \u0639\u0644\u0649 \u0623\u0646 \u062A\u0643\u0648\u0646 \u0648\u0635\u064A\u0627\u064B \u0639\u0644\u0649 \u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u062E\u0632\u0646\u0629 \u0627\u0644\u062E\u0627\u0635\u0629 \u0628\u0640 <strong style="color:#D4AF37">${escapeHtml2(inv.ownerName)}</strong>.` : `\u0648\u0627\u0641\u0642\u062A \u0639\u0644\u0649 \u0623\u0646 \u062A\u0643\u0648\u0646 \u0627\u0644\u0645\u0633\u062A\u0641\u064A\u062F \u0627\u0644\u0646\u0647\u0627\u0626\u064A \u0644\u062E\u0632\u0646\u0629 <strong style="color:#D4AF37">${escapeHtml2(inv.ownerName)}</strong>.`;
     res.send(page("\u062A\u0645\u062A \u0627\u0644\u0645\u0648\u0627\u0641\u0642\u0629", "\u2705", `<p>${msg}</p><p>\u0633\u064A\u062A\u0645 \u0625\u062E\u0637\u0627\u0631 \u0635\u0627\u062D\u0628 \u0627\u0644\u062E\u0632\u0646\u0629 \u0642\u0631\u064A\u0628\u0627\u064B.</p>`));
   } catch (err) {
     req.log.error({ err, token: req.params.token }, "Invite accept failed");
@@ -68825,7 +68877,7 @@ router3.get("/reject/:token", async (req, res) => {
       page(
         "\u062A\u0645 \u0627\u0644\u0631\u0641\u0636",
         "\u{1F6AB}",
-        `<p>\u062A\u0645 \u0631\u0641\u0636 \u0627\u0644\u062F\u0639\u0648\u0629 \u0645\u0646 <strong style="color:#D4AF37">${inv.ownerName}</strong>.</p><p>\u0644\u0646 \u064A\u062A\u0645 \u062A\u0639\u064A\u064A\u0646\u0643 ${inv.type === "guardian-invite" ? "\u0648\u0635\u064A\u0627\u064B" : "\u0645\u0633\u062A\u0641\u064A\u062F\u0627\u064B \u0646\u0647\u0627\u0626\u064A\u0627\u064B"}.</p>`
+        `<p>\u062A\u0645 \u0631\u0641\u0636 \u0627\u0644\u062F\u0639\u0648\u0629 \u0645\u0646 <strong style="color:#D4AF37">${escapeHtml2(inv.ownerName)}</strong>.</p><p>\u0644\u0646 \u064A\u062A\u0645 \u062A\u0639\u064A\u064A\u0646\u0643 ${inv.type === "guardian-invite" ? "\u0648\u0635\u064A\u0627\u064B" : "\u0645\u0633\u062A\u0641\u064A\u062F\u0627\u064B \u0646\u0647\u0627\u0626\u064A\u0627\u064B"}.</p>`
       )
     );
   } catch (err) {
@@ -69192,12 +69244,9 @@ async function verifyOtp(ownerEmail, beneficiaryEmail, code, purpose) {
   const beneficiaryKey = beneficiaryEmail.toLowerCase();
   const normalizedCode = code.trim();
   const codeHash = hashOtp(normalizedCode);
-  const rows = await db.select().from(otpsTable).where(and(eq(otpsTable.ownerEmail, ownerKey), or(eq(otpsTable.purpose, purpose), isNull(otpsTable.purpose)))).limit(1);
+  const rows = await db.select().from(otpsTable).where(and(eq(otpsTable.ownerEmail, ownerKey), eq(otpsTable.purpose, purpose))).limit(1);
   const entry = rows[0];
   if (!entry) return { ok: false, reason: "not_found" };
-  if (entry.purpose !== null && entry.purpose !== purpose) {
-    return { ok: false, reason: "wrong_purpose" };
-  }
   const now = Date.now();
   if (now > entry.expiresAt) return { ok: false, reason: "expired" };
   if (entry.usedAt) return { ok: false, reason: "already_used" };
@@ -69762,7 +69811,7 @@ async function recordOwnerNotification(requestId, newCount) {
   await db.update(absenceRequestsTable).set({ ownerLastNotifiedAt: Date.now(), ownerNotifCount: newCount }).where(eq(absenceRequestsTable.id, requestId));
 }
 async function cancelAbsenceRequest(requestId) {
-  await db.update(absenceRequestsTable).set({ status: "cancelled_by_owner", completedAt: Date.now() }).where(
+  const result = await db.update(absenceRequestsTable).set({ status: "cancelled_by_owner", completedAt: Date.now() }).where(
     and(
       eq(absenceRequestsTable.id, requestId),
       or(
@@ -69770,43 +69819,65 @@ async function cancelAbsenceRequest(requestId) {
         eq(absenceRequestsTable.status, "pending_beneficiary_confirmation")
       )
     )
-  );
+  ).returning();
+  return result.length > 0;
 }
 async function startGuardianVote(requestId) {
-  await db.update(absenceRequestsTable).set({ status: "pending_guardian_vote", guardianVoteStartedAt: Date.now() }).where(
+  const result = await db.update(absenceRequestsTable).set({ status: "pending_guardian_vote", guardianVoteStartedAt: Date.now() }).where(
     and(
       eq(absenceRequestsTable.id, requestId),
       or(
         eq(absenceRequestsTable.status, "pending_owner"),
-        eq(absenceRequestsTable.status, "pending_beneficiary_confirmation"),
-        eq(absenceRequestsTable.status, "pending_guardian_vote")
+        eq(absenceRequestsTable.status, "pending_beneficiary_confirmation")
       )
     )
-  );
+  ).returning();
+  return result.length > 0;
 }
 async function transitionToBeneficiaryConfirmation(requestId) {
-  await db.update(absenceRequestsTable).set({ status: "pending_beneficiary_confirmation" }).where(
+  const result = await db.update(absenceRequestsTable).set({ status: "pending_beneficiary_confirmation" }).where(
     and(
       eq(absenceRequestsTable.id, requestId),
       eq(absenceRequestsTable.status, "pending_owner")
     )
-  );
+  ).returning();
+  return result.length > 0;
 }
 async function completeAbsenceRequest(requestId, outcome) {
-  await db.update(absenceRequestsTable).set({ status: outcome, completedAt: Date.now() }).where(eq(absenceRequestsTable.id, requestId));
+  const result = await db.update(absenceRequestsTable).set({ status: outcome, completedAt: Date.now() }).where(
+    and(
+      eq(absenceRequestsTable.id, requestId),
+      eq(absenceRequestsTable.status, "pending_guardian_vote")
+    )
+  ).returning();
+  return result.length > 0;
 }
 async function createGuardianDecisionSlots(requestId, guardianEmails) {
   const tokenMap = /* @__PURE__ */ new Map();
-  for (const email2 of guardianEmails) {
+  const normalizedGuardians = normalizeGuardianPackages(
+    guardianEmails.map((email2) => ({ email: email2, encryptedShare: "" }))
+  );
+  for (const { email: guardianKey } of normalizedGuardians) {
     const token2 = crypto4.randomBytes(32).toString("hex");
-    tokenMap.set(email2.toLowerCase(), token2);
     await db.insert(absenceGuardianDecisionsTable).values({
       requestId,
-      guardianEmail: email2.toLowerCase(),
+      guardianEmail: guardianKey,
       voteToken: token2,
       decision: null,
       decidedAt: null
     }).onConflictDoNothing();
+    const persisted = await db.select().from(absenceGuardianDecisionsTable).where(
+      and(
+        eq(absenceGuardianDecisionsTable.requestId, requestId),
+        eq(absenceGuardianDecisionsTable.guardianEmail, guardianKey)
+      )
+    ).limit(1);
+    if (!persisted[0]) {
+      throw new Error(
+        `Failed to persist guardian decision slot for ${guardianKey} on request ${requestId}`
+      );
+    }
+    tokenMap.set(guardianKey, persisted[0].voteToken);
   }
   return tokenMap;
 }
@@ -69819,14 +69890,14 @@ async function getDecisionByToken(token2) {
   } : null;
 }
 async function recordGuardianDecision(requestId, guardianEmail, decision) {
-  await db.update(absenceGuardianDecisionsTable).set({ decision, decidedAt: Date.now() }).where(
+  const result = await db.update(absenceGuardianDecisionsTable).set({ decision, decidedAt: Date.now() }).where(
     and(
       eq(absenceGuardianDecisionsTable.requestId, requestId),
       eq(absenceGuardianDecisionsTable.guardianEmail, guardianEmail.toLowerCase()),
       isNull(absenceGuardianDecisionsTable.decision)
-      // ✅ P1 FIX
     )
-  );
+  ).returning();
+  return result.length > 0;
 }
 async function getAbsenceRequestById(id) {
   const rows = await db.select().from(absenceRequestsTable).where(eq(absenceRequestsTable.id, id)).limit(1);
@@ -69927,7 +69998,7 @@ function getBaseUrl2() {
 function htmlPage(title, body) {
   return `<!DOCTYPE html><html dir="rtl" lang="ar">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title}</title>
+<title>${escapeHtml2(title)}</title>
 <style>
   *{box-sizing:border-box}
   body{background:#0A0F1E;color:#E2E8F0;font-family:Arial,Helvetica,sans-serif;
@@ -69947,11 +70018,18 @@ ${body}
 async function triggerGuardianVoteEmails(absReqId, ownerEmail) {
   const vault = await lookupSealedVault(ownerEmail);
   if (!vault || vault.guardianPackages.length === 0) return 0;
-  const guardianEmails = vault.guardianPackages.map((gp) => gp.email).filter(Boolean);
+  const guardianEmails = [...new Set(vault.guardianPackages.map((gp) => gp.email.trim().toLowerCase()).filter(Boolean))];
   if (guardianEmails.length === 0) return 0;
   const absReq = await getAbsenceRequestById(absReqId);
   if (!absReq) return 0;
-  await startGuardianVote(absReqId);
+  const voteStarted = await startGuardianVote(absReqId);
+  if (!voteStarted) {
+    logger.warn(
+      { requestId: absReqId, ownerEmail, status: absReq.status },
+      "Absence: guardian vote could not be started from the current request state"
+    );
+    return -1;
+  }
   const tokenMap = await createGuardianDecisionSlots(absReqId, guardianEmails);
   const base = getBaseUrl2();
   const linkMap = /* @__PURE__ */ new Map();
@@ -69982,7 +70060,14 @@ async function processAbsenceScheduler() {
     const lastSent = absReq.ownerLastNotifiedAt ?? 0;
     if (absReq.ownerNotifCount >= MAX_NOTIFICATIONS) {
       try {
-        await transitionToBeneficiaryConfirmation(absReq.id);
+        const transitioned = await transitionToBeneficiaryConfirmation(absReq.id);
+        if (!transitioned) {
+          logger.warn(
+            { requestId: absReq.id, ownerEmail: absReq.ownerEmail, status: absReq.status },
+            "Absence scheduler: request was not moved to beneficiary confirmation from its current state"
+          );
+          continue;
+        }
         const pushOk = await sendPushToUserByEmail(
           absReq.beneficiaryEmail,
           "\u062A\u0646\u0628\u064A\u0647 \u0623\u0645\u0646\u064A \u062D\u0631\u062C",
@@ -70174,11 +70259,23 @@ router7.get("/owner-alive/:token", async (req, res, next) => {
     if (!cancellable) {
       res.status(200).send(htmlPage("\u062A\u0645\u062A \u0627\u0644\u0645\u0639\u0627\u0644\u062C\u0629", `
         <h2 class="green">\u2705 \u062A\u0645\u062A \u0627\u0644\u0645\u0639\u0627\u0644\u062C\u0629 \u0628\u0627\u0644\u0641\u0639\u0644</h2>
-        <p>\u062D\u0627\u0644\u0629 \u0627\u0644\u0628\u0631\u0648\u062A\u0648\u0643\u0648\u0644 \u0627\u0644\u062D\u0627\u0644\u064A\u0629: <strong>${absReq.status}</strong></p>
+        <p>\u062D\u0627\u0644\u0629 \u0627\u0644\u0628\u0631\u0648\u062A\u0648\u0643\u0648\u0644 \u0627\u0644\u062D\u0627\u0644\u064A\u0629: <strong>${escapeHtml2(absReq.status)}</strong></p>
       `));
       return;
     }
-    await cancelAbsenceRequest(absReq.id);
+    const cancelled = await cancelAbsenceRequest(absReq.id);
+    if (!cancelled) {
+      const refreshed = await getAbsenceRequestById(absReq.id);
+      logger.warn(
+        { requestId: absReq.id, ownerEmail: absReq.ownerEmail, status: refreshed?.status ?? null },
+        "Absence: owner-alive cancellation matched zero rows"
+      );
+      res.status(200).send(htmlPage("\u062A\u0645\u062A \u0627\u0644\u0645\u0639\u0627\u0644\u062C\u0629", `
+        <h2 class="green">\u2705 \u062A\u0645\u062A \u0627\u0644\u0645\u0639\u0627\u0644\u062C\u0629 \u0628\u0627\u0644\u0641\u0639\u0644</h2>
+        <p>\u062D\u0627\u0644\u0629 \u0627\u0644\u0628\u0631\u0648\u062A\u0648\u0643\u0648\u0644 \u0627\u0644\u062D\u0627\u0644\u064A\u0629: <strong>${escapeHtml2(refreshed?.status ?? "\u063A\u064A\u0631 \u0645\u0639\u0631\u0648\u0641")}</strong></p>
+      `));
+      return;
+    }
     logger.info(
       { requestId: absReq.id, ownerEmail: absReq.ownerEmail },
       "Absence: owner confirmed alive via email link"
@@ -70221,6 +70318,10 @@ router7.post("/beneficiary-confirm", requireAuth, validateBody(ownerOnlyBody), r
       return;
     }
     const guardianCount = await triggerGuardianVoteEmails(absReq.id, ownerEmail);
+    if (guardianCount < 0) {
+      res.status(409).json({ message: "Absence request is not in a state that can start guardian voting" });
+      return;
+    }
     if (guardianCount === 0) {
       res.status(404).json({ message: "No guardians found for this vault" });
       return;
@@ -70262,11 +70363,18 @@ router7.get("/guardian-vote/:token", async (req, res, next) => {
     if (!absReq || absReq.status !== "pending_guardian_vote") {
       res.status(200).send(htmlPage("\u062A\u0645\u062A \u0627\u0644\u0645\u0639\u0627\u0644\u062C\u0629", `
         <h2 class="green">\u2705 \u062A\u0645\u062A \u0645\u0639\u0627\u0644\u062C\u0629 \u0628\u0631\u0648\u062A\u0648\u0643\u0648\u0644 \u0627\u0644\u0637\u0648\u0627\u0631\u0626 \u0628\u0627\u0644\u0641\u0639\u0644</h2>
-        <p>\u062D\u0627\u0644\u0629 \u0627\u0644\u0628\u0631\u0648\u062A\u0648\u0643\u0648\u0644: <strong>${absReq?.status ?? "\u063A\u064A\u0631 \u0645\u0639\u0631\u0648\u0641"}</strong></p>
+        <p>\u062D\u0627\u0644\u0629 \u0627\u0644\u0628\u0631\u0648\u062A\u0648\u0643\u0648\u0644: <strong>${escapeHtml2(absReq?.status ?? "\u063A\u064A\u0631 \u0645\u0639\u0631\u0648\u0641")}</strong></p>
       `));
       return;
     }
-    await recordGuardianDecision(slot.requestId, slot.guardianEmail, voteParam);
+    const voteRecorded = await recordGuardianDecision(slot.requestId, slot.guardianEmail, voteParam);
+    if (!voteRecorded) {
+      res.status(200).send(htmlPage("\u062A\u0645 \u0627\u0644\u062A\u0635\u0648\u064A\u062A", `
+        <h2 class="green">\u2705 \u0644\u0642\u062F \u0635\u0648\u0651\u062A\u062A \u0628\u0627\u0644\u0641\u0639\u0644</h2>
+        <p>\u062A\u0635\u0648\u064A\u062A\u0643 \u0645\u064F\u0633\u062C\u064E\u0651\u0644. \u0634\u0643\u0631\u0627\u064B \u0644\u0643.</p>
+      `));
+      return;
+    }
     logger.info(
       { requestId: slot.requestId, guardianEmail: slot.guardianEmail, vote: voteParam },
       "Absence: guardian vote recorded"
@@ -70279,23 +70387,38 @@ router7.get("/guardian-vote/:token", async (req, res, next) => {
         "Absence: checking guardian threshold"
       );
       if (approvals >= vault.threshold) {
-        await completeAbsenceRequest(slot.requestId, "guardian_approved");
-        const otp = await generateOtp(absReq.ownerEmail, absReq.beneficiaryEmail, OTP_PURPOSES.beneficiaryTransfer);
-        const otpResult = await sendWithRetry("otp-email", absReq.beneficiaryEmail, {
-          ownerName: absReq.ownerName || absReq.ownerEmail,
-          otp
-        });
-        if (otpResult.success) {
-          logger.info(
-            { requestId: slot.requestId, beneficiaryEmail: absReq.beneficiaryEmail },
-            "Absence: OTP sent to beneficiary \u2014 guardian threshold reached"
+        const transitioned = await completeAbsenceRequest(slot.requestId, "guardian_approved");
+        if (!transitioned) {
+          logger.warn(
+            { requestId: slot.requestId },
+            "Absence: guardian threshold reached but state transition was already applied; skipping OTP generation and delivery"
           );
         } else {
-          logger.error(
-            { requestId: slot.requestId, beneficiaryEmail: absReq.beneficiaryEmail, error: otpResult.error },
-            "Absence: failed to send OTP to beneficiary after retries"
-          );
+          const otp = await generateOtp(absReq.ownerEmail, absReq.beneficiaryEmail, OTP_PURPOSES.beneficiaryTransfer);
+          const otpResult = await sendWithRetry("otp-email", absReq.beneficiaryEmail, {
+            ownerName: absReq.ownerName || absReq.ownerEmail,
+            otp
+          });
+          if (otpResult.success) {
+            logger.info(
+              { requestId: slot.requestId, beneficiaryEmail: absReq.beneficiaryEmail },
+              "Absence: OTP sent to beneficiary \u2014 guardian threshold reached"
+            );
+          } else {
+            logger.error(
+              { requestId: slot.requestId, beneficiaryEmail: absReq.beneficiaryEmail, error: otpResult.error },
+              "Absence: failed to send OTP to beneficiary after retries"
+            );
+          }
         }
+      }
+    } else if (voteParam === "reject") {
+      const transitioned = await completeAbsenceRequest(slot.requestId, "guardian_rejected");
+      if (!transitioned) {
+        logger.warn(
+          { requestId: slot.requestId },
+          "Absence: rejection state transition was already applied; no additional side effect performed"
+        );
       }
     }
     const label = voteParam === "approve" ? "\u0627\u0644\u0645\u0648\u0627\u0641\u0642\u0629 \u2705" : "\u0627\u0644\u0631\u0641\u0636 \u274C";
@@ -70327,6 +70450,14 @@ router7.post("/start-vote", requireAuth, validateBody(ownerOnlyBody), requireBen
       return;
     }
     const guardianCount = await triggerGuardianVoteEmails(absReq.id, ownerEmail);
+    if (guardianCount < 0) {
+      res.status(409).json({ message: "Absence request is not in a state that can start guardian voting" });
+      return;
+    }
+    if (guardianCount === 0) {
+      res.status(404).json({ message: "No guardians found for this vault" });
+      return;
+    }
     logger.info(
       { requestId: absReq.id, ownerEmail, guardianCount },
       "Absence: guardian vote emails re-sent via start-vote"
@@ -70379,7 +70510,15 @@ router7.post("/cancel", requireAuth, validateBody(ownerOnlyBody), requireOwner("
       res.status(404).json({ message: "No active pending absence request found" });
       return;
     }
-    await cancelAbsenceRequest(absReq.id);
+    const cancelled = await cancelAbsenceRequest(absReq.id);
+    if (!cancelled) {
+      logger.warn(
+        { requestId: absReq.id, ownerEmail },
+        "Absence: cancellation matched zero rows"
+      );
+      res.status(409).json({ success: false, message: "Absence request is no longer cancellable" });
+      return;
+    }
     logger.info({ requestId: absReq.id, ownerEmail }, "Absence: owner cancelled via app");
     res.json({ success: true });
   } catch (err) {
@@ -70397,6 +70536,18 @@ import crypto5 from "crypto";
 var PIN_RESET_EXPIRY_MS = 72 * 60 * 60 * 1e3;
 async function createOrReusePinResetRequest(ownerEmail, ownerName) {
   const oKey = ownerEmail.toLowerCase();
+  const now = Date.now();
+  await db.update(absenceRequestsTable).set({ status: "expired", completedAt: now }).where(
+    and(
+      eq(absenceRequestsTable.ownerEmail, oKey),
+      eq(absenceRequestsTable.beneficiaryEmail, ""),
+      or(
+        eq(absenceRequestsTable.status, "pending_guardian_vote"),
+        eq(absenceRequestsTable.status, "pending_owner")
+      ),
+      lt(absenceRequestsTable.requestedAt, now - PIN_RESET_EXPIRY_MS)
+    )
+  );
   const existing = await db.select().from(absenceRequestsTable).where(
     and(
       eq(absenceRequestsTable.ownerEmail, oKey),
@@ -70410,19 +70561,35 @@ async function createOrReusePinResetRequest(ownerEmail, ownerName) {
     )
   ).orderBy(desc(absenceRequestsTable.requestedAt)).limit(1);
   if (existing[0]) return existing[0];
-  const now = Date.now();
   const expiresAt = now + PIN_RESET_EXPIRY_MS;
-  const rows = await db.insert(absenceRequestsTable).values({
-    ownerEmail: oKey,
-    beneficiaryEmail: "",
-    // PIN-reset marker
-    beneficiaryName: "",
-    ownerName,
-    requestedAt: now,
-    status: "pending_guardian_vote",
-    ownerNotifCount: 0,
-    ownerAliveToken: null
-  }).returning();
+  let rows;
+  try {
+    rows = await db.insert(absenceRequestsTable).values({
+      ownerEmail: oKey,
+      beneficiaryEmail: "",
+      // PIN-reset marker
+      beneficiaryName: "",
+      ownerName,
+      requestedAt: now,
+      status: "pending_guardian_vote",
+      ownerNotifCount: 0,
+      ownerAliveToken: null
+    }).returning();
+  } catch (error) {
+    if (error?.code !== "23505") throw error;
+    const concurrent = await db.select().from(absenceRequestsTable).where(
+      and(
+        eq(absenceRequestsTable.ownerEmail, oKey),
+        eq(absenceRequestsTable.beneficiaryEmail, ""),
+        or(
+          eq(absenceRequestsTable.status, "pending_guardian_vote"),
+          eq(absenceRequestsTable.status, "pending_owner")
+        )
+      )
+    ).orderBy(desc(absenceRequestsTable.requestedAt)).limit(1);
+    if (concurrent[0]) return concurrent[0];
+    throw error;
+  }
   return {
     ...rows[0],
     expiresAt
@@ -70444,23 +70611,53 @@ async function getLatestPinResetRequest(ownerEmail) {
   };
 }
 async function startGuardianVote2(requestId) {
-  await db.update(absenceRequestsTable).set({ status: "pending_guardian_vote", guardianVoteStartedAt: Date.now() }).where(eq(absenceRequestsTable.id, requestId));
+  const result = await db.update(absenceRequestsTable).set({ status: "pending_guardian_vote", guardianVoteStartedAt: Date.now() }).where(
+    and(
+      eq(absenceRequestsTable.id, requestId),
+      or(
+        eq(absenceRequestsTable.status, "pending_owner"),
+        eq(absenceRequestsTable.status, "pending_guardian_vote")
+      )
+    )
+  ).returning();
+  return result.length > 0;
 }
 async function completePinResetRequest(requestId, outcome) {
-  await db.update(absenceRequestsTable).set({ status: outcome, completedAt: Date.now() }).where(eq(absenceRequestsTable.id, requestId));
+  const expectedStatus = outcome === "completed" ? "approved" : "pending_guardian_vote";
+  const result = await db.update(absenceRequestsTable).set({ status: outcome, completedAt: Date.now() }).where(
+    and(
+      eq(absenceRequestsTable.id, requestId),
+      eq(absenceRequestsTable.status, expectedStatus)
+    )
+  ).returning();
+  return result.length > 0;
 }
 async function createGuardianDecisionSlots2(requestId, guardianEmails) {
   const tokenMap = /* @__PURE__ */ new Map();
-  for (const email2 of guardianEmails) {
+  const normalizedGuardians = normalizeGuardianPackages(
+    guardianEmails.map((email2) => ({ email: email2, encryptedShare: "" }))
+  );
+  for (const { email: guardianKey } of normalizedGuardians) {
     const token2 = crypto5.randomBytes(32).toString("hex");
-    tokenMap.set(email2.toLowerCase(), token2);
     await db.insert(absenceGuardianDecisionsTable).values({
       requestId,
-      guardianEmail: email2.toLowerCase(),
+      guardianEmail: guardianKey,
       voteToken: token2,
       decision: null,
       decidedAt: null
     }).onConflictDoNothing();
+    const persisted = await db.select().from(absenceGuardianDecisionsTable).where(
+      and(
+        eq(absenceGuardianDecisionsTable.requestId, requestId),
+        eq(absenceGuardianDecisionsTable.guardianEmail, guardianKey)
+      )
+    ).limit(1);
+    if (!persisted[0]) {
+      throw new Error(
+        `Failed to persist guardian decision slot for ${guardianKey} on request ${requestId}`
+      );
+    }
+    tokenMap.set(guardianKey, persisted[0].voteToken);
   }
   return tokenMap;
 }
@@ -70473,12 +70670,14 @@ async function getDecisionByToken2(token2) {
   } : null;
 }
 async function recordGuardianDecision2(requestId, guardianEmail, decision) {
-  await db.update(absenceGuardianDecisionsTable).set({ decision, decidedAt: Date.now() }).where(
+  const result = await db.update(absenceGuardianDecisionsTable).set({ decision, decidedAt: Date.now() }).where(
     and(
       eq(absenceGuardianDecisionsTable.requestId, requestId),
-      eq(absenceGuardianDecisionsTable.guardianEmail, guardianEmail.toLowerCase())
+      eq(absenceGuardianDecisionsTable.guardianEmail, guardianEmail.toLowerCase()),
+      isNull(absenceGuardianDecisionsTable.decision)
     )
-  );
+  ).returning();
+  return result.length > 0;
 }
 async function getPinResetRequestById(id) {
   const rows = await db.select().from(absenceRequestsTable).where(eq(absenceRequestsTable.id, id)).limit(1);
@@ -70526,7 +70725,7 @@ function getBaseUrl3() {
 function htmlPage2(title, body) {
   return `<!DOCTYPE html><html dir="rtl" lang="ar">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title}</title>
+<title>${escapeHtml2(title)}</title>
 <style>
   *{box-sizing:border-box}
   body{background:#0A0F1E;color:#E2E8F0;font-family:Arial,Helvetica,sans-serif;
@@ -70555,10 +70754,15 @@ router8.post("/request", requireAuth, validateBody(ownerOnlyBody), requireVaultP
       res.status(404).json({ message: "No guardians found for this vault" });
       return;
     }
-    const guardianEmails = vault.guardianPackages.map((gp) => gp.email).filter(Boolean);
+    const guardianEmails = [...new Set(vault.guardianPackages.map((gp) => gp.email.trim().toLowerCase()).filter(Boolean))];
     const pinReq = await createOrReusePinResetRequest(ownerEmail, ownerName);
     if (pinReq.guardianVoteStartedAt === null) {
-      await startGuardianVote2(pinReq.id);
+      const voteStarted = await startGuardianVote2(pinReq.id);
+      if (!voteStarted) {
+        logger.warn({ requestId: pinReq.id, ownerEmail }, "PIN-Reset: guardian vote could not be started from the current request state");
+        res.status(409).json({ success: false, message: "PIN-reset request is not in a votable state" });
+        return;
+      }
       const tokenMap = await createGuardianDecisionSlots2(pinReq.id, guardianEmails);
       const base = getBaseUrl3();
       const linkMap = /* @__PURE__ */ new Map();
@@ -70592,19 +70796,23 @@ router8.get("/status/:ownerEmail", requireAuth, requireVaultParticipant(), async
       return;
     }
     if (Date.now() > pinReq.expiresAt && pinReq.status === "pending_guardian_vote") {
-      await completePinResetRequest(pinReq.id, "expired");
-      res.json({
-        requestId: pinReq.id,
-        status: "expired",
-        threshold: 0,
-        approvals: 0,
-        rejections: 0,
-        quorumReached: false,
-        otpSent: false,
-        expiresAt: pinReq.expiresAt,
-        decisions: []
-      });
-      return;
+      const expired = await completePinResetRequest(pinReq.id, "expired");
+      if (expired) {
+        res.json({
+          requestId: pinReq.id,
+          status: "expired",
+          threshold: 0,
+          approvals: 0,
+          rejections: 0,
+          quorumReached: false,
+          otpSent: false,
+          expiresAt: pinReq.expiresAt,
+          decisions: []
+        });
+        return;
+      }
+      const refreshed = await getPinResetRequestById(pinReq.id);
+      if (refreshed) Object.assign(pinReq, refreshed);
     }
     const decisions = await getGuardianDecisions(pinReq.id);
     const approvals = decisions.filter((d) => d.decision === "approve").length;
@@ -70646,19 +70854,35 @@ router8.get("/guardian-vote/:token", async (req, res, next) => {
     }
     const pinReq = await getPinResetRequestById(slot.requestId);
     if (!pinReq || pinReq.status !== "pending_guardian_vote") {
-      res.status(200).send(htmlPage2("\u062A\u0645\u062A \u0627\u0644\u0645\u0639\u0627\u0644\u062C\u0629", `<h2 class="green">\u2705 \u062A\u0645\u062A \u0645\u0639\u0627\u0644\u062C\u0629 \u0647\u0630\u0627 \u0627\u0644\u0637\u0644\u0628 \u0628\u0627\u0644\u0641\u0639\u0644</h2><p>\u0627\u0644\u062D\u0627\u0644\u0629 \u0627\u0644\u062D\u0627\u0644\u064A\u0629: <strong>${pinReq?.status ?? "\u063A\u064A\u0631 \u0645\u0639\u0631\u0648\u0641"}</strong></p>`));
+      res.status(200).send(htmlPage2("\u062A\u0645\u062A \u0627\u0644\u0645\u0639\u0627\u0644\u062C\u0629", `<h2 class="green">\u2705 \u062A\u0645\u062A \u0645\u0639\u0627\u0644\u062C\u0629 \u0647\u0630\u0627 \u0627\u0644\u0637\u0644\u0628 \u0628\u0627\u0644\u0641\u0639\u0644</h2><p>\u0627\u0644\u062D\u0627\u0644\u0629 \u0627\u0644\u062D\u0627\u0644\u064A\u0629: <strong>${escapeHtml2(pinReq?.status ?? "\u063A\u064A\u0631 \u0645\u0639\u0631\u0648\u0641")}</strong></p>`));
       return;
     }
-    await recordGuardianDecision2(slot.requestId, slot.guardianEmail, voteParam);
+    const voteRecorded = await recordGuardianDecision2(slot.requestId, slot.guardianEmail, voteParam);
+    if (!voteRecorded) {
+      res.status(200).send(htmlPage2("\u062A\u0645 \u0627\u0644\u062A\u0635\u0648\u064A\u062A", `<h2 class="green">\u2705 \u0644\u0642\u062F \u0635\u0648\u0651\u062A\u062A \u0628\u0627\u0644\u0641\u0639\u0644</h2><p>\u062A\u0635\u0648\u064A\u062A\u0643 \u0645\u064F\u0633\u062C\u064E\u0651\u0644. \u0634\u0643\u0631\u0627\u064B \u0644\u0643.</p>`));
+      return;
+    }
     logger.info({ requestId: slot.requestId, guardianEmail: slot.guardianEmail, vote: voteParam }, "PIN-Reset: guardian vote recorded");
     if (voteParam === "approve") {
       const approvals = await countApprovals2(slot.requestId);
       const threshold = pinReq ? (await lookupSealedVault(pinReq.ownerEmail))?.threshold ?? 1 : 1;
       if (approvals >= threshold) {
-        await completePinResetRequest(slot.requestId, "approved");
-        const otp = await generateOtp(pinReq.ownerEmail, "pin-reset-owner", OTP_PURPOSES.pinReset);
-        await sendWithRetry("otp-email", pinReq.ownerEmail, { ownerName: pinReq.ownerName, otp });
-        logger.info({ requestId: slot.requestId, ownerEmail: pinReq.ownerEmail }, "PIN-Reset: quorum reached, OTP generated and emailed successfully");
+        const transitioned = await completePinResetRequest(slot.requestId, "approved");
+        if (!transitioned) {
+          logger.warn({ requestId: slot.requestId, ownerEmail: pinReq.ownerEmail }, "PIN-Reset: quorum reached but state transition was already applied; skipping OTP generation and delivery");
+        } else {
+          const otp = await generateOtp(pinReq.ownerEmail, "pin-reset-owner", OTP_PURPOSES.pinReset);
+          await sendWithRetry("otp-email", pinReq.ownerEmail, { ownerName: pinReq.ownerName, otp });
+          logger.info({ requestId: slot.requestId, ownerEmail: pinReq.ownerEmail }, "PIN-Reset: quorum reached, OTP generated and emailed successfully");
+        }
+      }
+    } else if (voteParam === "reject") {
+      const transitioned = await completePinResetRequest(slot.requestId, "rejected");
+      if (!transitioned) {
+        logger.warn(
+          { requestId: slot.requestId, ownerEmail: pinReq.ownerEmail },
+          "PIN-Reset: rejection state transition was already applied; no additional side effect performed"
+        );
       }
     }
     const label = voteParam === "approve" ? "\u0627\u0644\u0645\u0648\u0627\u0641\u0642\u0629 \u2705" : "\u0627\u0644\u0631\u0641\u0636 \u274C";
@@ -70706,10 +70930,18 @@ router8.post("/complete", requireAuth, requireVaultParticipant(), async (req, re
     }
     resetTokens.delete(resetToken);
     const pinReq = await getLatestPinResetRequest(ownerEmail);
-    if (pinReq && pinReq.status === "approved") {
-      await completePinResetRequest(pinReq.id, "completed");
-      logger.info({ ownerEmail, requestId: pinReq.id }, "PIN-Reset: process completed successfully");
+    if (!pinReq || pinReq.status !== "approved") {
+      logger.warn({ ownerEmail, requestId: pinReq?.id, status: pinReq?.status }, "PIN-Reset: completion rejected because the latest request is not approved");
+      res.status(409).json({ success: false, error: "PIN-reset request is not approved" });
+      return;
     }
+    const completed = await completePinResetRequest(pinReq.id, "completed");
+    if (!completed) {
+      logger.warn({ ownerEmail, requestId: pinReq.id }, "PIN-Reset: approved -> completed transition was already applied or conflicts with a concurrent update");
+      res.status(409).json({ success: false, error: "PIN-reset request has already been completed" });
+      return;
+    }
+    logger.info({ ownerEmail, requestId: pinReq.id }, "PIN-Reset: process completed successfully");
     res.json({ success: true });
   } catch (err) {
     next(err);
@@ -72650,12 +72882,7 @@ var app = (0, import_express17.default)();
 app.set("trust proxy", 1);
 app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 var clerkAuthMiddleware = clerkMiddleware();
-app.use((req, res, next) => {
-  if (req.path === "/api/push/notify") {
-    return next();
-  }
-  return clerkAuthMiddleware(req, res, next);
-});
+app.use(clerkAuthMiddleware);
 app.use(
   (0, import_pino_http.default)({
     logger,

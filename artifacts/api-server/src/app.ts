@@ -1,9 +1,9 @@
-import express, { type ErrorRequestHandler, type Express, type Request, Response, NextFunction } from "express";
+import express, { type ErrorRequestHandler, type Express, type Request } from "express";
 import cors from "cors";
 import helmet from "helmet";
 import pinoHttp from "pino-http";
 import router from "./routes";
-import cronRouter from "./routes/cron"; 
+import cronRouter from "./routes/cron";
 import accountRouter from "./routes/account"; // ← حذف الحساب
 import { logger } from "./lib/logger";
 import { generalLimiter } from "./middleware/rateLimit";
@@ -15,16 +15,14 @@ app.set("trust proxy", 1);
 
 app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 
-// /api/push/notify may use CRON_SECRET (x-internal-secret) via requirePushNotifyAuth.
-// Skip Clerk only for that exact path. /api/push/register stays behind Clerk.
+// clerkMiddleware MUST run on every path (including /api/push/notify):
+// it only registers/verifies the session context so getAuth() never throws.
+// Actual authorization for /api/push/notify stays in requirePushNotifyAuth
+// (CRON_SECRET via x-internal-secret, or a forwarded Clerk session).
+// /api/push/register remains behind Clerk via its route guards.
 // Create clerkMiddleware once (not per-request).
 const clerkAuthMiddleware = clerkMiddleware();
-app.use((req: Request, res: Response, next: NextFunction) => {
-  if (req.path === '/api/push/notify') {
-    return next();
-  }
-  return clerkAuthMiddleware(req, res, next);
-});
+app.use(clerkAuthMiddleware);
 
 app.use(
   pinoHttp({
@@ -81,7 +79,7 @@ app.use("/api/account", accountRouter); // ← حذف الحساب (خلف Clerk
 
 app.use("/api", router);
 
-app.get('/', (_req: Request, res: Response) => {
+app.get('/', (_req: Request, res) => {
   res.json({ status: 'ok', message: 'Auryx API is running 🚀', endpoints: '/api/v1/*' });
 });
 
