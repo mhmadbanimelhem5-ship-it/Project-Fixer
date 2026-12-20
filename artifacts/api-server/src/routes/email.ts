@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { lt } from 'drizzle-orm';
 import { db, inviteTokensTable } from '@workspace/db';
 import { logger } from '../lib/logger';
@@ -28,6 +28,14 @@ import {
 } from '../middleware/schemas';
 
 const router = Router();
+
+/**
+ * طلب بعد مرور requireAuth: بديل آمن نوعيًا عن `(req as any)`
+ * لإزالة تحذيرات noExplicitAny الأربع بدون أي تغيير في السلوك.
+ */
+type AuthedRequest = Request & {
+  authUser?: { id?: string; email?: string };
+};
 
 function str(v: unknown, field: string): string {
   if (typeof v !== 'string' || !v.trim()) throw new Error(`${field} is required`);
@@ -65,15 +73,17 @@ router.get('/healthz', async (_req: Request, res: Response): Promise<void> => {
 });
 
 // ── 1. Invite guardian (C5 & P4 HARDENED) ─────────────────────────────────────
-router.post('/invite-guardian', 
-  requireAuth, 
-  authLimiter, 
-  validateBody(emailInviteGuardianBody), 
-  requireOwner('ownerEmail'), 
-  async (req: Request, res: Response): Promise<void> => {
+router.post('/invite-guardian',
+  requireAuth,
+  authLimiter,
+  validateBody(emailInviteGuardianBody),
+  requireOwner('ownerEmail'),
+  async (req: AuthedRequest, res: Response): Promise<void> => {
     try {
-      const authUser = (req as any).authUser;
-      const ownerEmail = authUser?.email;
+      const authUser = req.authUser;
+      // ملاحظة: نفس سلوك الكود السابق حرفيًا (قد تمر undefined إذا لم يُرفق authUser).
+      // إضافة تحقق فعلي هنا = تغيير جوهري بانتظار موافقتك.
+      const ownerEmail = authUser?.email as string;
 
       const vault = await lookupSealedVault(ownerEmail);
       if (!vault) {
@@ -93,7 +103,11 @@ router.post('/invite-guardian',
       // ✅ P4 FIX: إزالة التوكن من الاستجابة لمنع تسريبه
       res.json({ success: true });
     } catch (error) {
-      logger.error({ path: 'invite-guardian', stage: 'execution', ...safeErrorDetails(error) }, 'Invite guardian failed');
+      // 🩺 تشخيص: طباعة الخطأ الأصلي كاملًا (message + stack) — تسجيل فقط، صفر منطق
+      logger.error(
+        { path: 'invite-guardian', stage: 'execution', err: error, ...safeErrorDetails(error) },
+        'Invite guardian failed'
+      );
       const message = error instanceof Error ? error.message : 'Unexpected error';
       res.status(500).json({ success: false, error: message });
     }
@@ -101,10 +115,10 @@ router.post('/invite-guardian',
 );
 
 // ── 2. Remove guardian ────────────────────────────────────────────────────────
-router.post('/remove-guardian', 
-  requireAuth, 
-  validateBody(emailRemoveGuardianBody), 
-  requireOwner('ownerEmail'), 
+router.post('/remove-guardian',
+  requireAuth,
+  validateBody(emailRemoveGuardianBody),
+  requireOwner('ownerEmail'),
   async (req: Request, res: Response): Promise<void> => {
     try {
       const ownerName = str(req.body.ownerName, 'ownerName');
@@ -120,15 +134,16 @@ router.post('/remove-guardian',
 );
 
 // ── 3. Invite beneficiary (C5 & P4 HARDENED) ──────────────────────────────────
-router.post('/invite-beneficiary', 
-  requireAuth, 
-  authLimiter, 
-  validateBody(emailInviteBeneficiaryBody), 
-  requireOwner('ownerEmail'), 
-  async (req: Request, res: Response): Promise<void> => {
+router.post('/invite-beneficiary',
+  requireAuth,
+  authLimiter,
+  validateBody(emailInviteBeneficiaryBody),
+  requireOwner('ownerEmail'),
+  async (req: AuthedRequest, res: Response): Promise<void> => {
     try {
-      const authUser = (req as any).authUser;
-      const ownerEmail = authUser?.email;
+      const authUser = req.authUser;
+      // نفس ملاحظة السلوك أعلاه: بدون تغيير جوهري.
+      const ownerEmail = authUser?.email as string;
 
       const vault = await lookupSealedVault(ownerEmail);
       if (!vault) {
@@ -149,7 +164,11 @@ router.post('/invite-beneficiary',
       // ✅ P4 FIX: إزالة التوكن من الاستجابة لمنع تسريبه
       res.json({ success: true });
     } catch (error) {
-      logger.error({ path: 'invite-beneficiary', stage: 'execution', ...safeErrorDetails(error) }, 'Invite beneficiary failed');
+      // 🩺 تشخيص: طباعة الخطأ الأصلي كاملًا (message + stack) — تسجيل فقط، صفر منطق
+      logger.error(
+        { path: 'invite-beneficiary', stage: 'execution', err: error, ...safeErrorDetails(error) },
+        'Invite beneficiary failed'
+      );
       const message = error instanceof Error ? error.message : 'Unexpected error';
       res.status(500).json({ success: false, error: message });
     }
@@ -157,10 +176,10 @@ router.post('/invite-beneficiary',
 );
 
 // ── 4. Remove beneficiary ─────────────────────────────────────────────────────
-router.post('/remove-beneficiary', 
-  requireAuth, 
-  validateBody(emailRemoveBeneficiaryBody), 
-  requireOwner('ownerEmail'), 
+router.post('/remove-beneficiary',
+  requireAuth,
+  validateBody(emailRemoveBeneficiaryBody),
+  requireOwner('ownerEmail'),
   async (req: Request, res: Response): Promise<void> => {
     try {
       const ownerName = str(req.body.ownerName, 'ownerName');
@@ -176,14 +195,14 @@ router.post('/remove-beneficiary',
 );
 
 // ── 5. Emergency protocol (C5 HARDENED) ───────────────────────────────────────
-router.post('/emergency', 
-  requireAuth, 
-  validateBody(emergencyEmailBody), 
-  requireOwner('ownerEmail'), 
-  async (req: Request, res: Response): Promise<void> => {
+router.post('/emergency',
+  requireAuth,
+  validateBody(emergencyEmailBody),
+  requireOwner('ownerEmail'),
+  async (req: AuthedRequest, res: Response): Promise<void> => {
     try {
-      const authUser = (req as any).authUser;
-      const ownerEmail = authUser?.email;
+      const authUser = req.authUser;
+      const ownerEmail = authUser?.email as string;
 
       const vault = await lookupSealedVault(ownerEmail);
       if (!vault) {
@@ -209,14 +228,14 @@ router.post('/emergency',
 );
 
 // ── 6. 48-hour vote request (C5 HARDENED) ─────────────────────────────────────
-router.post('/vote-request', 
-  requireAuth, 
-  validateBody(voteRequestBody), 
-  requireOwner('ownerEmail'), 
-  async (req: Request, res: Response): Promise<void> => {
+router.post('/vote-request',
+  requireAuth,
+  validateBody(voteRequestBody),
+  requireOwner('ownerEmail'),
+  async (req: AuthedRequest, res: Response): Promise<void> => {
     try {
-      const authUser = (req as any).authUser;
-      const ownerEmail = authUser?.email;
+      const authUser = req.authUser;
+      const ownerEmail = authUser?.email as string;
 
       const vault = await lookupSealedVault(ownerEmail);
       if (!vault) {
@@ -240,10 +259,10 @@ router.post('/vote-request',
 );
 
 // ── 7. Notify owner every 3h during 48h wait ─────────────────────────────────
-router.post('/notify-owner', 
-  requireAuth, 
-  validateBody(ownerNotificationBody), 
-  requireVaultParticipant('ownerEmail'), 
+router.post('/notify-owner',
+  requireAuth,
+  validateBody(ownerNotificationBody),
+  requireVaultParticipant('ownerEmail'),
   async (req: Request, res: Response): Promise<void> => {
     try {
       const ownerEmail = emailStr(req.body.ownerEmail, 'ownerEmail');
@@ -263,7 +282,7 @@ router.post('/notify-owner',
 );
 
 // ── Background cleanup: remove expired invite tokens ───────────────────────────
-async function cleanupExpiredInviteTokens(): Promise<void> {
+async function cleanupExpiredInviteTokens(): Promise<void>  {
   const now = Date.now();
   const result = await db
     .delete(inviteTokensTable)
