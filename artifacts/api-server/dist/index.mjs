@@ -68638,7 +68638,10 @@ router2.post(
       await sendGuardianInvite(ownerName, guardianEmail, token2);
       res.json({ success: true });
     } catch (error) {
-      logger.error({ path: "invite-guardian", stage: "execution", ...safeErrorDetails(error) }, "Invite guardian failed");
+      logger.error(
+        { path: "invite-guardian", stage: "execution", err: error, ...safeErrorDetails(error) },
+        "Invite guardian failed"
+      );
       const message = error instanceof Error ? error.message : "Unexpected error";
       res.status(500).json({ success: false, error: message });
     }
@@ -68685,7 +68688,10 @@ router2.post(
       await sendBeneficiaryInvite(ownerName, beneficiaryEmail, relationship, token2);
       res.json({ success: true });
     } catch (error) {
-      logger.error({ path: "invite-beneficiary", stage: "execution", ...safeErrorDetails(error) }, "Invite beneficiary failed");
+      logger.error(
+        { path: "invite-beneficiary", stage: "execution", err: error, ...safeErrorDetails(error) },
+        "Invite beneficiary failed"
+      );
       const message = error instanceof Error ? error.message : "Unexpected error";
       res.status(500).json({ success: false, error: message });
     }
