@@ -68623,14 +68623,6 @@ router2.post(
   requireOwner("ownerEmail"),
   async (req, res) => {
     try {
-      const authUser = req.authUser;
-      const ownerEmail = authUser?.email;
-      const vault = await lookupSealedVault(ownerEmail);
-      if (!vault) {
-        logger.warn({ userId: authUser?.id, ownerEmail }, "C5 Blocked: Invite attempted for non-existent vault");
-        res.status(404).json({ success: false, error: "No sealed vault found for this owner" });
-        return;
-      }
       const ownerName = str(req.body.ownerName, "ownerName");
       const guardianName = str(req.body.guardianName, "guardianName");
       const guardianEmail = emailStr(req.body.guardianEmail, "guardianEmail");
@@ -68672,14 +68664,6 @@ router2.post(
   requireOwner("ownerEmail"),
   async (req, res) => {
     try {
-      const authUser = req.authUser;
-      const ownerEmail = authUser?.email;
-      const vault = await lookupSealedVault(ownerEmail);
-      if (!vault) {
-        logger.warn({ userId: authUser?.id, ownerEmail }, "C5 Blocked: Invite attempted for non-existent vault");
-        res.status(404).json({ success: false, error: "No sealed vault found for this owner" });
-        return;
-      }
       const ownerName = str(req.body.ownerName, "ownerName");
       const beneficiaryName = str(req.body.beneficiaryName, "beneficiaryName");
       const beneficiaryEmail = emailStr(req.body.beneficiaryEmail, "beneficiaryEmail");

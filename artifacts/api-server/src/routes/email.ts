@@ -72,7 +72,7 @@ router.get('/healthz', async (_req: Request, res: Response): Promise<void> => {
   }
 });
 
-// ── 1. Invite guardian (C5 & P4 HARDENED) ─────────────────────────────────────
+// ── 1. Invite guardian (PRE-SEAL allowed; P4 HARDENED) ────────────────────────
 router.post('/invite-guardian',
   requireAuth,
   authLimiter,
@@ -80,17 +80,9 @@ router.post('/invite-guardian',
   requireOwner('ownerEmail'),
   async (req: AuthedRequest, res: Response): Promise<void> => {
     try {
-      const authUser = req.authUser;
-      // ملاحظة: نفس سلوك الكود السابق حرفيًا (قد تمر undefined إذا لم يُرفق authUser).
-      // إضافة تحقق فعلي هنا = تغيير جوهري بانتظار موافقتك.
-      const ownerEmail = authUser?.email as string;
-
-      const vault = await lookupSealedVault(ownerEmail);
-      if (!vault) {
-        logger.warn({ userId: authUser?.id, ownerEmail }, 'C5 Blocked: Invite attempted for non-existent vault');
-        res.status(404).json({ success: false, error: 'No sealed vault found for this owner' });
-        return;
-      }
+      // ✅ FIX (pre-seal): دعوة الوصي تتم قبل ختم/رفع الخزنة، لذا لا نشترط وجود خزنة مختومة.
+      // الهوية مضمونة عبر requireAuth + requireOwner، والحد من الإساءة عبر authLimiter.
+      // منطق الدعوة (createToken + sendGuardianInvite) لا يعتمد على محتوى الخزنة إطلاقًا.
 
       const ownerName = str(req.body.ownerName, 'ownerName');
       const guardianName = str(req.body.guardianName, 'guardianName');
@@ -133,7 +125,7 @@ router.post('/remove-guardian',
   }
 );
 
-// ── 3. Invite beneficiary (C5 & P4 HARDENED) ──────────────────────────────────
+// ── 3. Invite beneficiary (PRE-SEAL allowed; P4 HARDENED) ─────────────────────
 router.post('/invite-beneficiary',
   requireAuth,
   authLimiter,
@@ -141,16 +133,9 @@ router.post('/invite-beneficiary',
   requireOwner('ownerEmail'),
   async (req: AuthedRequest, res: Response): Promise<void> => {
     try {
-      const authUser = req.authUser;
-      // نفس ملاحظة السلوك أعلاه: بدون تغيير جوهري.
-      const ownerEmail = authUser?.email as string;
-
-      const vault = await lookupSealedVault(ownerEmail);
-      if (!vault) {
-        logger.warn({ userId: authUser?.id, ownerEmail }, 'C5 Blocked: Invite attempted for non-existent vault');
-        res.status(404).json({ success: false, error: 'No sealed vault found for this owner' });
-        return;
-      }
+      // ✅ FIX (pre-seal): دعوة المستفيد تتم قبل ختم/رفع الخزنة، لذا لا نشترط وجود خزنة مختومة.
+      // الهوية مضمونة عبر requireAuth + requireOwner، والحد من الإساءة عبر authLimiter.
+      // منطق الدعوة (createToken + sendBeneficiaryInvite) لا يعتمد على محتوى الخزنة إطلاقًا.
 
       const ownerName = str(req.body.ownerName, 'ownerName');
       const beneficiaryName = str(req.body.beneficiaryName, 'beneficiaryName');
@@ -194,7 +179,7 @@ router.post('/remove-beneficiary',
   }
 );
 
-// ── 5. Emergency protocol (C5 HARDENED) ───────────────────────────────────────
+// ── 5. Emergency protocol (C5 HARDENED — post-seal) ───────────────────────────
 router.post('/emergency',
   requireAuth,
   validateBody(emergencyEmailBody),
@@ -227,7 +212,7 @@ router.post('/emergency',
   }
 );
 
-// ── 6. 48-hour vote request (C5 HARDENED) ─────────────────────────────────────
+// ── 6. 48-hour vote request (C5 HARDENED — post-seal) ─────────────────────────
 router.post('/vote-request',
   requireAuth,
   validateBody(voteRequestBody),
