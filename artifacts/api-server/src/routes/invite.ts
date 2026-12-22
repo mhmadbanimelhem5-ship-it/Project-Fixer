@@ -1,8 +1,13 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
+import { and, desc, ilike } from 'drizzle-orm';
+import { db, inviteTokensTable } from '@workspace/db';
 import { getToken, updateTokenStatus } from '../lib/emailService';
 import { escapeHtml } from '../lib/html';
+import { requireAuth } from '../middleware/auth';
 
 const router = Router();
+
+type AuthedRequest = Request & { authUser?: { id?: string; email?: string } };
 
 function page(titleText: string, icon: string, bodyHtml: string): string {
   return `<!DOCTYPE html><html dir="rtl" lang="ar">
@@ -35,7 +40,7 @@ function page(titleText: string, icon: string, bodyHtml: string): string {
 </html>`;
 }
 
-function errorPage(err: unknown): string {
+function errorPage(_err: unknown): string {
   return page('خطأ', '❌', '<p>حدث خطأ أثناء معالجة الطلب. يرجى المحاولة مرة أخرى لاحقاً.</p>');
 }
 
@@ -109,6 +114,37 @@ router.get('/status/:token', async (req, res) => {
   } catch (err) {
     req.log.error({ err, token: req.params.token }, 'Invite status check failed');
     res.status(500).send(errorPage(err));
+  }
+});
+
+// GET /api/invite/status-by-email?guardianEmail=...&type=guardian-invite
+// ✅ FIX: استعلام الحالة بالبريد (بدون التوكن السري) — يحافظ على P4.
+// مقيّد بالمالك المصادَق: لا يمكن استعلام حالة أوصياء شخص آخر.
+router.get('/status-by-email', requireAuth, async (req: AuthedRequest, res: Response) => {
+  try {
+    const ownerEmail = req.authUser?.email;
+    const guardianEmail = typeof req.query.guardianEmail === 'string' ? req.query.guardianEmail.trim() : '';
+    const type = typeof req.query.type === 'string' ? req.query.type : 'guardian-invite';
+
+    if (!ownerEmail || !guardianEmail) {
+      return void res.status(400).json({ status: 'pending' });
+    }
+
+    const rows = await db
+      .select({ status: inviteTokensTable.status })
+      .from(inviteTokensTable)
+      .where(and(
+        ilike(inviteTokensTable.ownerEmail, ownerEmail),
+        ilike(inviteTokensTable.email, guardianEmail),
+        ilike(inviteTokensTable.type, type),
+      ))
+      .orderBy(desc(inviteTokensTable.createdAt))
+      .limit(1);
+
+    res.json({ status: rows[0]?.status ?? 'pending' });
+  } catch (err) {
+    req.log.error({ err }, 'Invite status-by-email check failed');
+    res.status(500).json({ status: 'pending' });
   }
 });
 
