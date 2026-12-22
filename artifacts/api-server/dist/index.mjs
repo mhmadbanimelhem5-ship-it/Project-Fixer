@@ -68826,7 +68826,7 @@ function page(titleText, icon, bodyHtml) {
 </body>
 </html>`;
 }
-function errorPage(err) {
+function errorPage(_err) {
   return page("\u062E\u0637\u0623", "\u274C", "<p>\u062D\u062F\u062B \u062E\u0637\u0623 \u0623\u062B\u0646\u0627\u0621 \u0645\u0639\u0627\u0644\u062C\u0629 \u0627\u0644\u0637\u0644\u0628. \u064A\u0631\u062C\u0649 \u0627\u0644\u0645\u062D\u0627\u0648\u0644\u0629 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649 \u0644\u0627\u062D\u0642\u0627\u064B.</p>");
 }
 router3.get("/accept/:token", async (req, res) => {
@@ -68883,6 +68883,25 @@ router3.get("/status/:token", async (req, res) => {
   } catch (err) {
     req.log.error({ err, token: req.params.token }, "Invite status check failed");
     res.status(500).send(errorPage(err));
+  }
+});
+router3.get("/status-by-email", requireAuth, async (req, res) => {
+  try {
+    const ownerEmail = req.authUser?.email;
+    const guardianEmail = typeof req.query.guardianEmail === "string" ? req.query.guardianEmail.trim() : "";
+    const type = typeof req.query.type === "string" ? req.query.type : "guardian-invite";
+    if (!ownerEmail || !guardianEmail) {
+      return void res.status(400).json({ status: "pending" });
+    }
+    const rows = await db.select({ status: inviteTokensTable.status }).from(inviteTokensTable).where(and(
+      ilike(inviteTokensTable.ownerEmail, ownerEmail),
+      ilike(inviteTokensTable.email, guardianEmail),
+      ilike(inviteTokensTable.type, type)
+    )).orderBy(desc(inviteTokensTable.createdAt)).limit(1);
+    res.json({ status: rows[0]?.status ?? "pending" });
+  } catch (err) {
+    req.log.error({ err }, "Invite status-by-email check failed");
+    res.status(500).json({ status: "pending" });
   }
 });
 var invite_default = router3;
