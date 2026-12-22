@@ -1,9 +1,10 @@
 import { useClerk } from '@clerk/expo';
 import { useSignUp } from '@clerk/expo/legacy';
 import { Link, useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { useAuth } from '@/contexts/AuthContext';
 
 const PRIVACY_URL = 'https://legal.getauryx.com';
 const TERMS_URL = 'https://legal.getauryx.com/terms';
@@ -31,6 +32,7 @@ export default function SignUpScreen() {
   const { setActive } = useClerk();
   const router = useRouter();
   const { language } = useLanguage();
+  const { hasExistingAccount } = useAuth();
   const isAr = (language ?? 'ar').startsWith('ar');
   const [emailAddress, setEmailAddress] = useState('');
   const [password, setPassword] = useState('');
@@ -61,6 +63,13 @@ export default function SignUpScreen() {
 
   const submit = async () => {
     if (!isLoaded) return;
+    // ── حساب واحد لكل جهاز: رفض إنشاء حساب على جهاز مشغول ──
+    if (await hasExistingAccount()) {
+      setErrorMessage(isAr
+        ? 'هذا الجهاز مرتبط بحساب موجود بالفعل. سجّل الدخول بحسابك، أو احذف الحساب القديم من الإعدادات أولًا.'
+        : 'This device is already linked to an existing account. Sign in to it, or delete the old account from Settings first.');
+      return;
+    }
     // ← بوابة إلزامية: لا إنشاء حساب بدون موافقة
     if (!agreed) {
       setConsentError(isAr

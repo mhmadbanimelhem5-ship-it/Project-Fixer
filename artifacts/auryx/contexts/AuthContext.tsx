@@ -1,3 +1,4 @@
+// biome-ignore lint/style/useImportType: keep default React import for runtime safety
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
@@ -49,6 +50,7 @@ interface AuthContextType {
   canAttempt: () => boolean;
   wipeAll: () => Promise<void>;
   hasPin: () => Promise<boolean>;
+  hasExistingAccount: () => Promise<boolean>;
   enableBiometrics: () => Promise<boolean>;
   disableBiometrics: () => Promise<void>;
   clearIntruderDetected: () => void;
@@ -65,7 +67,7 @@ const AuthContext = createContext<AuthContextType>({
   forceResetPin: async () => false,
   unlock: async () => false, unlockWithBiometrics: async () => false,
   lock: () => {}, getLockoutRemaining: () => 0, canAttempt: () => true,
-  wipeAll: async () => {}, hasPin: async () => false,
+  wipeAll: async () => {}, hasPin: async () => false, hasExistingAccount: async () => false,
   enableBiometrics: async () => false, disableBiometrics: async () => {},
   clearIntruderDetected: () => {},
   setRecoveryToken: async () => {},
@@ -453,8 +455,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return true;
       }
       return false;
-    } catch { 
-      return false; 
+    } catch {
+      return false;
     }
   };
 
@@ -464,9 +466,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const enrolled = await LocalAuthentication.isEnrolledAsync();
     if (!ok || !enrolled) return false;
 
-    const result = await LocalAuthentication.authenticateAsync({ 
-      promptMessage: 'Confirm to enable biometrics', 
-      cancelLabel: 'Cancel' 
+    const result = await LocalAuthentication.authenticateAsync({
+      promptMessage: 'Confirm to enable biometrics',
+      cancelLabel: 'Cancel'
     });
 
     if (result.success) {
@@ -502,26 +504,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const getLockoutRemaining = () => lockoutUntil ? Math.max(0, lockoutUntil - Date.now()) : 0;
   const canAttempt = () => !lockoutUntil || Date.now() >= lockoutUntil;
 
-  // ← الإصلاح 2 (الجزء المحلي): مسح محلي كامل بدل مفاتيح المصادقة فقط.
-  // يصلح الطريق المسدود "Decrypt failed" الناتج عن ciphertext يتيم بعد المسح.
   const wipeAll = async () => {
-    // 1) الخزنة + الوهمية + الأوصياء + الإرث + السجل + الوسائط (بوابة secureWipe)
     await wipeLegacyVaultState();
-    // 2) مفاتيح المصادقة (idempotent — يغطي أي فجوة في secureWipe)
     for (const k of ALL_AUTH_KEYS) await secureDelete(k);
-    // 3) بقايا مرتبطة بالحساب: عدّادات إصدار الغلاف + إيميل الاسترجاع المحلي
     await secureDelete('auryx_vault_ver_real');
     await secureDelete('auryx_vault_ver_decoy');
     await secureDelete('auryx_recovery_email_local');
-    // 4) تثبيت إصدار البيانات الحالي حتى لا يدخل التطبيق في حلقة إعادة-مسح عند الإقلاع
     await secureSet(DATA_VERSION_KEY, DATA_VERSION);
-    // 5) تصفير حالة الجلسة
     setIsSetup(false); setIsLocked(true); setAttempts(0);
     setLockoutUntil(null); setVaultKey(null); setBiometrics(false);
     setIsDecoyMode(false); setIntruder(false); setRecoveryTokenState(null);
   };
 
   const hasPin = async () => !!(await secureGet(PIN_HASH_KEY));
+  const hasExistingAccount = async () => !!(await secureGet(PIN_HASH_KEY));
   const clearIntruderDetected = () => setIntruder(false);
 
   const setRecoveryToken = async (token: string | null) => {
@@ -540,7 +536,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       biometricsEnabled, biometricsAvailable, intruderDetected, recoveryToken,
       setupPin, setupDecoyPin, verifyPin, changePin, forceResetPin,
       unlock, unlockWithBiometrics, lock,
-      getLockoutRemaining, canAttempt, wipeAll, hasPin,
+      getLockoutRemaining, canAttempt, wipeAll, hasPin, hasExistingAccount,
       enableBiometrics, disableBiometrics, clearIntruderDetected,
       setRecoveryToken,
     }}>
