@@ -68894,7 +68894,7 @@ router3.get("/status-by-email", requireAuth, async (req, res) => {
       return void res.status(400).json({ status: "pending" });
     }
     const rows = await db.select({ status: inviteTokensTable.status }).from(inviteTokensTable).where(and(
-      ilike(inviteTokensTable.ownerEmail, ownerEmail),
+      eq(inviteTokensTable.createdBy, ownerEmail),
       ilike(inviteTokensTable.email, guardianEmail),
       ilike(inviteTokensTable.type, type)
     )).orderBy(desc(inviteTokensTable.createdAt)).limit(1);

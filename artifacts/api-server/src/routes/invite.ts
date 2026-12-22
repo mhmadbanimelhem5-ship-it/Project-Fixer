@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express';
-import { and, desc, ilike } from 'drizzle-orm';
+import { and, desc, ilike, eq } from 'drizzle-orm';
 import { db, inviteTokensTable } from '@workspace/db';
 import { getToken, updateTokenStatus } from '../lib/emailService';
 import { escapeHtml } from '../lib/html';
@@ -134,7 +134,7 @@ router.get('/status-by-email', requireAuth, async (req: AuthedRequest, res: Resp
       .select({ status: inviteTokensTable.status })
       .from(inviteTokensTable)
       .where(and(
-        ilike(inviteTokensTable.ownerEmail, ownerEmail),
+        eq(inviteTokensTable.createdBy, ownerEmail),
         ilike(inviteTokensTable.email, guardianEmail),
         ilike(inviteTokensTable.type, type),
       ))
