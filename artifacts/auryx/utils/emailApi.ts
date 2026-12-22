@@ -1,6 +1,6 @@
-/**
- * Email API client.
- * Sends requests to the Express API server (/api/email/*, /api/recovery-email/*, etc.) 
+//*
+ /* Email API client.
+ * Sends requests to the Express API server (/api/email/*, /api/recovery-email/*, etc.)
  * which relays them through SMTP/Resend via nodemailer.
  */
 import { getApiBase } from './apiBase';
@@ -245,6 +245,28 @@ export async function checkInviteStatus(
     return (await res.json()) as { status: 'pending' | 'accepted' | 'rejected' | 'expired' };
   } catch {
     return { status: 'expired' };
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+// ✅ FIX: استعلام الحالة بالبريد (بدون توكن سري) — يعمل حتى مع تقوية P4.
+// عند أي خطأ/شبكة نرجع pending (لا نعلّم expired خطأً ولا active خطأً).
+export async function checkInviteStatusByEmail(
+  _ownerEmail: string, guardianEmail: string, type: 'guardian-invite' | 'beneficiary-invite' = 'guardian-invite',
+): Promise<{ status: 'pending' | 'accepted' | 'rejected' | 'expired' }> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const qs = `guardianEmail=${encodeURIComponent(guardianEmail)}&type=${encodeURIComponent(type)}`;
+    const res = await authenticatedFetch(`${getApiBase()}/api/invite/status-by-email?${qs}`, { signal: ctrl.signal });
+    if (!res.ok) return { status: 'pending' };
+    const json = (await res.json()) as { status?: string };
+    const s = json.status;
+    if (s === 'accepted' || s === 'rejected' || s === 'expired' || s === 'pending') return { status: s };
+    return { status: 'pending' };
+  } catch {
+    return { status: 'pending' };
   } finally {
     clearTimeout(t);
   }

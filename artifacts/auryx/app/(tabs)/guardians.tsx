@@ -15,14 +15,14 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { GlassCard } from '@/components/GlassCard';
-import { useVault, Guardian, AuditEntry } from '@/contexts/VaultContext';
+import { useVault, type Guardian, type AuditEntry } from '@/contexts/VaultContext';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { useTheme, ThemeColors } from '@/contexts/ThemeContext';
+import { useTheme, type ThemeColors } from '@/contexts/ThemeContext';
 import { ScreenGlow } from '@/components/shared/ScreenGlow';
-import { inviteGuardian, notifyGuardianRemoved, checkInviteStatus } from '@/utils/emailApi';
+import { inviteGuardian, notifyGuardianRemoved, checkInviteStatus, checkInviteStatusByEmail } from '@/utils/emailApi';
 import { sendGuardianNotification } from '@/utils/fcmService';
 import { useNetworkRequired } from '@/contexts/NetworkContext';
-import { usePremiumGuard } from '@/hooks/usePremiumGuard'; // ← أضفنا الاستيراد هنا
+import { usePremiumGuard } from '@/hooks/usePremiumGuard';
 
 /* ─── Helpers ─── */
 type TFunc = (key: string, params?: Record<string, string | number>) => string;
@@ -38,7 +38,6 @@ function timeAgo(ts: number, t: TFunc): string {
 }
 
 /* ─── Avatar ─── */
-// React.memo: avatar only changes when name or color prop changes
 const GuardianAvatar = React.memo(function GuardianAvatar({ name, color }: { name: string; color: string }) {
   const initials = name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase();
   const { colors: tc } = useTheme();
@@ -51,7 +50,6 @@ const GuardianAvatar = React.memo(function GuardianAvatar({ name, color }: { nam
 });
 
 /* ─── Status badge ─── */
-// React.memo: badge only changes when status prop changes
 const StatusBadge = React.memo(function StatusBadge({ status }: { status: Guardian['status'] }) {
   const { t } = useLanguage();
   const { colors: tc } = useTheme();
@@ -73,7 +71,6 @@ const StatusBadge = React.memo(function StatusBadge({ status }: { status: Guardi
 });
 
 /* ─── Toast ─── */
-// React.memo: toast only re-renders when message or color changes
 const Toast = React.memo(function Toast({ message, color = '#22C55E' }: { message: string; color?: string }) {
   const { colors: tc } = useTheme();
   const styles = useMemo(() => makeStyles(tc), [tc]);
@@ -118,7 +115,6 @@ function ActivityModal({
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
-            {/* Guardians section */}
             <Text style={actStyles.sectionLabel}>{t('guardians.guardiansSection')}</Text>
             {guardians.length === 0 && (
               <Text style={actStyles.empty}>{t('guardians.noGuardians')}</Text>
@@ -153,7 +149,6 @@ function ActivityModal({
               </View>
             ))}
 
-            {/* Audit log section */}
             <Text style={[actStyles.sectionLabel, { marginTop: 22 }]}>{t('guardians.recentActivity')}</Text>
             {recentLog.length === 0 && (
               <Text style={actStyles.empty}>{t('guardians.noActivity')}</Text>
@@ -200,6 +195,8 @@ function AddGuardianModal({ visible, onClose }: { visible: boolean; onClose: () 
     if (closingTimerRef.current) clearTimeout(closingTimerRef.current);
   }, []);
 
+  const { colors: tc } = useTheme();
+
   const showToast = (msg: string, color = tc.green) => {
     setToast({ msg, color });
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -214,7 +211,6 @@ function AddGuardianModal({ visible, onClose }: { visible: boolean; onClose: () 
       showToast(t('guardians.invalidEmail'), tc.orange);
       return;
     }
-    // Secondary guard — prevents bypass via direct modal manipulation
     if (guardians.length >= 3) {
       showToast(t('guardians.maxGuardians', { max: 3 }), tc.orange);
       return;
@@ -244,7 +240,6 @@ function AddGuardianModal({ visible, onClose }: { visible: boolean; onClose: () 
         updateGuardian(newG.id, { inviteToken: result.token });
       }
 
-      // ── FCM: fire-and-forget — never block the modal on push delivery ────
       sendGuardianNotification('added', name.trim()).then(r => {
         if (!r.success) console.warn('[auryx][FCM] guardian push failed:', r.error);
       }).catch(() => {});
@@ -268,7 +263,6 @@ function AddGuardianModal({ visible, onClose }: { visible: boolean; onClose: () 
     }
   };
 
-  const { colors: tc } = useTheme();
   const styles = useMemo(() => makeStyles(tc), [tc]);
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
@@ -332,11 +326,10 @@ function AddGuardianModal({ visible, onClose }: { visible: boolean; onClose: () 
 
 /* ─── Confirm Remove Modal ─── */
 function RemoveGuardianModal({
-  visible, guardian, ownerName, onConfirm, onCancel,
+  visible, guardian, onConfirm, onCancel,
 }: {
   visible: boolean;
   guardian: Guardian | null;
-  ownerName: string;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -387,8 +380,7 @@ export default function GuardiansScreen() {
   const styles = useMemo(() => makeStyles(tc), [tc]);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // ✅ تفعيل الحارس المركزي للتحقق من الاشتراك
-  const { checkAndGate } = usePremiumGuard(); 
+  const { checkAndGate } = usePremiumGuard();
 
   useEffect(() => () => { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); }, []);
 
@@ -396,40 +388,35 @@ export default function GuardiansScreen() {
   const atLimit = guardians.length >= MAX_GUARDIANS;
 
   const handleOpenAdd = async () => {
-    // ✅ افحص أولاً هل المستخدم مشترك Premium؟
     const isAllowed = await checkAndGate('add_guardian');
-
-    if (!isAllowed) {
-      return; // إذا لم يكن مسموحاً، توقف هنا (شاشة الاشتراك فتحت بالفعل)
-    }
-
-    // ⬇️ إذا وصل لهنا، معناها المستخدم Premium ومسموح له بالمتابعة
-
+    if (!isAllowed) return;
     if (atLimit) {
-      showToast(
-        t('guardians.maxGuardiansUpgrade', { max: MAX_GUARDIANS }),
-        tc.orange,
-      );
+      showToast(t('guardians.maxGuardiansUpgrade', { max: MAX_GUARDIANS }), tc.orange);
       return;
     }
     setShowAdd(true);
   };
 
-  const activeCount = guardians.filter(g => g.status === 'active').length;
   const threshold = { m: 2, n: guardians.length || 1 };
 
-  // Keep a ref so the polling interval can read the latest guardians without re-running
+  // refs so the polling interval reads latest values without re-running
   const guardianRef = useRef(guardians);
   useEffect(() => { guardianRef.current = guardians; }, [guardians]);
+  const ownerEmailRef = useRef(legacy.ownerEmail);
+  useEffect(() => { ownerEmailRef.current = legacy.ownerEmail; }, [legacy.ownerEmail]);
 
-  // Poll pending invite statuses every 60 seconds
+  // ✅ FIX: poll pending invites by EMAIL (no secret token needed) — works with P4.
+  // Falls back to token-based check for legacy guardians that still carry a token.
   useEffect(() => {
     let cancelled = false;
     const poll = async () => {
-      const pending = guardianRef.current.filter(g => g.status === 'pending' && g.inviteToken);
+      const ownerEmail = ownerEmailRef.current;
+      const pending = guardianRef.current.filter(g => g.status === 'pending');
       for (const g of pending) {
-        if (cancelled || !g.inviteToken) continue;
-        const { status } = await checkInviteStatus(g.inviteToken);
+        if (cancelled) return;
+        const { status } = g.inviteToken
+          ? await checkInviteStatus(g.inviteToken)
+          : await checkInviteStatusByEmail(ownerEmail || '', g.email);
         if (cancelled) return;
         if (status === 'accepted') {
           updateGuardian(g.id, { status: 'active' });
@@ -463,7 +450,6 @@ export default function GuardiansScreen() {
         sendGuardianNotification('removed', g.name),
       ]);
 
-      // ── FCM log ───────────────────────────────────────────────────────────
       if (fcmResult.success) {
         console.log('[auryx][FCM] تم إرسال إشعار بنجاح — guardian removed:', g.name);
       } else {
@@ -486,7 +472,6 @@ export default function GuardiansScreen() {
   return (
     <View style={[styles.container, { backgroundColor: tc.background }]}>
       <ScreenGlow color="#22C55E" icon="shield" />
-      {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + (Platform.OS === 'web' ? 67 : 0) }]}>
         <View style={styles.headerLeft}>
           <Feather name="menu" size={20} color={tc.textSecondary} style={{ marginRight: 8 }} />
@@ -511,7 +496,6 @@ export default function GuardiansScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Global toast */}
       {toast && (
         <View style={{ paddingHorizontal: 20, paddingBottom: 4 }}>
           <Toast message={toast.msg} color={toast.color} />
@@ -523,7 +507,6 @@ export default function GuardiansScreen() {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight + 20 }]}
       >
-        {/* Hero Banner */}
         <GlassCard variant="purple" style={styles.heroBanner} padding={20}>
           <View style={styles.heroIconWrap}>
             <Feather name="users" size={40} color={tc.purple} />
@@ -535,7 +518,6 @@ export default function GuardiansScreen() {
           </View>
         </GlassCard>
 
-        {/* Guardians List */}
         {guardians.length === 0 ? (
           <View style={styles.emptyState}>
             <Feather name="user-x" size={48} color={tc.textMuted} />
@@ -573,7 +555,6 @@ export default function GuardiansScreen() {
           </View>
         )}
 
-        {/* Activity Section */}
         {guardians.length > 0 && (
           <TouchableOpacity onPress={() => setShowActivity(true)} activeOpacity={0.8}>
             <GlassCard style={styles.activityCard} padding={16}>
@@ -600,7 +581,6 @@ export default function GuardiansScreen() {
       <RemoveGuardianModal
         visible={guardianToRemove !== null}
         guardian={guardianToRemove}
-        ownerName={legacy.ownerName || 'Vault Owner'}
         onConfirm={handleConfirmRemove}
         onCancel={() => setGuardianToRemove(null)}
       />
