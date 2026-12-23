@@ -141,6 +141,9 @@ router.get('/status-by-email', requireAuth, async (req: AuthedRequest, res: Resp
       .orderBy(desc(inviteTokensTable.createdAt))
       .limit(1);
 
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+      res.setHeader("Pragma", "no-cache");
+      res.setHeader("Expires", "0");
     res.json({ status: rows[0]?.status ?? 'pending' });
   } catch (err) {
     req.log.error({ err }, 'Invite status-by-email check failed');
