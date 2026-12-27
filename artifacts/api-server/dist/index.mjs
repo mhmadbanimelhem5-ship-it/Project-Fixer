@@ -57153,7 +57153,7 @@ var Resend = class {
 // src/lib/emailService.ts
 import crypto2 from "crypto";
 var TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1e3;
-async function createToken(type, recipientEmail, ownerName, meta = {}) {
+async function createToken(type, recipientEmail, ownerName, meta = {}, ownerEmail) {
   const token2 = crypto2.randomBytes(32).toString("hex");
   const now = Date.now();
   await db.insert(inviteTokensTable).values({
@@ -57164,7 +57164,8 @@ async function createToken(type, recipientEmail, ownerName, meta = {}) {
     data: meta,
     status: "pending",
     createdAt: now,
-    expiresAt: now + TOKEN_TTL_MS
+    expiresAt: now + TOKEN_TTL_MS,
+    createdBy: ownerEmail ?? null
   });
   logger.info({ type, recipientEmailDomain: recipientEmail.split("@")[1] ?? "unknown" }, "Invite token stored in DB");
   return token2;
@@ -57231,16 +57232,8 @@ function getTransporter() {
       host: "smtp.gmail.com",
       port: 587,
       secure: false,
-      auth: { user, pass },
-      pool: true,
-      maxConnections: 3,
-      maxMessages: 100,
-      connectionTimeout: 1e4,
-      greetingTimeout: 8e3,
-      socketTimeout: 15e3
+      auth: { user, pass }
     });
-    cachedSmtpUser = user;
-    cachedSmtpPass = pass;
   }
   return transporter;
 }
@@ -68626,7 +68619,7 @@ router2.post(
       const ownerName = str(req.body.ownerName, "ownerName");
       const guardianName = str(req.body.guardianName, "guardianName");
       const guardianEmail = emailStr(req.body.guardianEmail, "guardianEmail");
-      const token2 = await createToken("guardian-invite", guardianEmail, ownerName, { guardianName });
+      const token2 = await createToken("guardian-invite", guardianEmail, ownerName, { guardianName }, req.authUser?.email);
       await sendGuardianInvite(ownerName, guardianEmail, token2);
       res.json({ success: true });
     } catch (error) {
@@ -68668,7 +68661,7 @@ router2.post(
       const beneficiaryName = str(req.body.beneficiaryName, "beneficiaryName");
       const beneficiaryEmail = emailStr(req.body.beneficiaryEmail, "beneficiaryEmail");
       const relationship = typeof req.body.relationship === "string" ? req.body.relationship : "";
-      const token2 = await createToken("beneficiary-invite", beneficiaryEmail, ownerName, { beneficiaryName, relationship });
+      const token2 = await createToken("beneficiary-invite", beneficiaryEmail, ownerName, { beneficiaryName, relationship }, req.authUser?.email);
       await sendBeneficiaryInvite(ownerName, beneficiaryEmail, relationship, token2);
       res.json({ success: true });
     } catch (error) {

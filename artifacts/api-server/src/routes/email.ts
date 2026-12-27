@@ -89,7 +89,8 @@ router.post('/invite-guardian',
       const guardianEmail = emailStr(req.body.guardianEmail, 'guardianEmail');
 
       // يتم إنشاء التوكن وإرساله بالإيميل فقط
-      const token = await createToken('guardian-invite', guardianEmail, ownerName, { guardianName });
+      // ✅ FIX: تمرير بريد المالك المصادَق ليُكتب في createdBy — بدونه يبقى status-by-email عالقًا على pending.
+      const token = await createToken('guardian-invite', guardianEmail, ownerName, { guardianName }, req.authUser?.email);
       await sendGuardianInvite(ownerName, guardianEmail, token);
 
       // ✅ P4 FIX: إزالة التوكن من الاستجابة لمنع تسريبه
@@ -143,7 +144,8 @@ router.post('/invite-beneficiary',
       const relationship = typeof req.body.relationship === 'string' ? req.body.relationship : '';
 
       // يتم إنشاء التوكن وإرساله بالإيميل فقط
-      const token = await createToken('beneficiary-invite', beneficiaryEmail, ownerName, { beneficiaryName, relationship });
+      // ✅ FIX: تمرير بريد المالك المصادَق ليُكتب في createdBy — بدونه يبقى status-by-email عالقًا على pending.
+      const token = await createToken('beneficiary-invite', beneficiaryEmail, ownerName, { beneficiaryName, relationship }, req.authUser?.email);
       await sendBeneficiaryInvite(ownerName, beneficiaryEmail, relationship, token);
 
       // ✅ P4 FIX: إزالة التوكن من الاستجابة لمنع تسريبه

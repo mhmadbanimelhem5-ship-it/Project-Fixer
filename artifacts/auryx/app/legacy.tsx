@@ -66,9 +66,9 @@ import { useVault } from '@/contexts/VaultContext';
 import type { AbsenceDays } from '@/contexts/VaultContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import colors from '@/constants/colors';
-import { useTheme, ThemeColors } from '@/contexts/ThemeContext';
+import { useTheme, type ThemeColors } from '@/contexts/ThemeContext';
 import { ScreenGlow } from '@/components/shared/ScreenGlow';
-import { inviteBeneficiary, notifyBeneficiaryRemoved, checkInviteStatus } from '@/utils/emailApi';
+import { inviteBeneficiary, notifyBeneficiaryRemoved, checkInviteStatus, checkInviteStatusByEmail } from '@/utils/emailApi';
 import type { SealResult } from '@/utils/legacyTransfer';
 import { useNetwork } from '@/contexts/NetworkContext';
 import NetInfo from '@react-native-community/netinfo';
@@ -81,14 +81,14 @@ const ROW2: AbsenceDays[] = [60, 90];
 // ── Small reusable components ─────────────────────────────────────────────────
 
 function LegacyFeature({ icon, title, subtitle, color }: {
-  icon: string; title: string; subtitle: string; color: string;
+  icon: React.ComponentProps<typeof Feather>['name']; title: string; subtitle: string; color: string;
 }) {
   const { colors: tc } = useTheme();
   const styles = useMemo(() => makeStyles(tc), [tc]);
   return (
     <View style={styles.feature}>
       <View style={[styles.featureIcon, { backgroundColor: `${color}20`, borderColor: `${color}40` }]}>
-        <Feather name={icon as any} size={22} color={color} />
+        <Feather name={icon} size={22} color={color} />
       </View>
       <Text style={[styles.featureTitle, { color }]}>{title}</Text>
       <Text style={styles.featureSub}>{subtitle}</Text>
@@ -98,14 +98,14 @@ function LegacyFeature({ icon, title, subtitle, color }: {
 
 /** A single row inside the SealSuccessSheet. */
 function SealRow({ icon, label, sublabel, color, ok }: {
-  icon: string; label: string; sublabel?: string; color: string; ok: boolean;
+  icon: React.ComponentProps<typeof Feather>['name']; label: string; sublabel?: string; color: string; ok: boolean;
 }) {
   const { colors: tc } = useTheme();
 
   return (
     <View style={successStyles.row}>
       <View style={[successStyles.rowIcon, { backgroundColor: `${color}20` }]}>
-        <Feather name={icon as any} size={16} color={color} />
+        <Feather name={icon} size={16} color={color} />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={[successStyles.rowLabel, { color: ok ? tc.text : tc.textMuted }]}>
@@ -303,7 +303,7 @@ function BeneficiaryModal({ visible, onClose, onSave }: {
 const ONBOARDING_STORE_KEY = 'legacy_onboarding_seen_v1';
 
 interface OnboardingStep {
-  icon: string;
+  icon: React.ComponentProps<typeof Feather>['name'];
   color: string;
   titleKey: string;
   descKey: string;
@@ -358,7 +358,7 @@ function LegacyOnboardingModal({
             {ONBOARDING_STEPS.map((step) => (
               <View key={step.titleKey} style={[onboardStyles.stepRow, { borderColor: `${step.color}25` }]}>
                 <View style={[onboardStyles.stepIcon, { backgroundColor: `${step.color}18`, borderColor: `${step.color}35` }]}>
-                  <Feather name={step.icon as any} size={18} color={step.color} />
+                  <Feather name={step.icon} size={18} color={step.color} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={[onboardStyles.stepTitle, { color: step.color }]}>{t(step.titleKey)}</Text>
@@ -543,6 +543,12 @@ export default function LegacyScreen() {
   const prevKeyReadyRef = useRef(false);
   const pollBeneficiaryRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  // ✅ FIX: refs so the polling interval reads latest beneficiary/owner without re-running
+  const beneficiaryRef = useRef(legacy.beneficiary);
+  useEffect(() => { beneficiaryRef.current = legacy.beneficiary; }, [legacy.beneficiary]);
+  const ownerEmailRef = useRef(legacy.ownerEmail);
+  useEffect(() => { ownerEmailRef.current = legacy.ownerEmail; }, [legacy.ownerEmail]);
+
   // Elapsed counter shown in the "generating key" banner while keyReady=false
   const [keyGenElapsed, setKeyGenElapsed] = useState(0);
   const keyGenTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -595,11 +601,13 @@ export default function LegacyScreen() {
     if (pollBeneficiaryRef.current) clearInterval(pollBeneficiaryRef.current);
   }, []);
 
-  // Poll beneficiary invite status every 60s while status is 'pending'
+  // ✅ FIX: poll beneficiary invite status while 'pending'.
+  // P4 removed the secret token from invite responses, so fall back to the
+  // email-based status endpoint (same proven pattern as guardians.tsx).
   useEffect(() => {
-    const token = legacy.beneficiary?.inviteToken;
+    const email = legacy.beneficiary?.email;
     const status = legacy.beneficiary?.inviteStatus;
-    if (!token || status !== 'pending') {
+    if (!email || status !== 'pending') {
       if (pollBeneficiaryRef.current) {
         clearInterval(pollBeneficiaryRef.current);
         pollBeneficiaryRef.current = null;
@@ -608,22 +616,26 @@ export default function LegacyScreen() {
     }
     let cancelled = false;
     const check = async () => {
-      if (cancelled || !legacy.beneficiary?.inviteToken) return;
-      const res = await checkInviteStatus(legacy.beneficiary.inviteToken);
+      if (cancelled) return;
+      const b = beneficiaryRef.current;
+      if (!b?.email) return;
+      const res = b.inviteToken
+        ? await checkInviteStatus(b.inviteToken)
+        : await checkInviteStatusByEmail(ownerEmailRef.current || '', b.email, 'beneficiary-invite');
       if (cancelled) return;
       if (res.status === 'accepted' || res.status === 'rejected') {
-        const b = legacy.beneficiary;
-        if (b) {
-          updateLegacy({ beneficiary: { ...b, inviteStatus: res.status } });
+        const cur = beneficiaryRef.current;
+        if (cur) {
+          updateLegacy({ beneficiary: { ...cur, inviteStatus: res.status } });
         }
         if (pollBeneficiaryRef.current) {
           clearInterval(pollBeneficiaryRef.current);
           pollBeneficiaryRef.current = null;
         }
         if (res.status === 'accepted') {
-          showToast(t('legacy.beneficiaryAccepted', { name: legacy.beneficiary?.name ?? t('legacy.beneficiary') }), tc.green);
+          showToast(t('legacy.beneficiaryAccepted', { name: cur?.name ?? t('legacy.beneficiary') }), tc.green);
         } else {
-          showToast(t('legacy.beneficiaryRejected', { name: legacy.beneficiary?.name ?? t('legacy.beneficiary') }), tc.red);
+          showToast(t('legacy.beneficiaryRejected', { name: cur?.name ?? t('legacy.beneficiary') }), tc.red);
         }
       }
     };
@@ -632,7 +644,7 @@ export default function LegacyScreen() {
     pollBeneficiaryRef.current = setInterval(check, 60_000);
     return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [legacy.beneficiary?.inviteToken, legacy.beneficiary?.inviteStatus]);
+  }, [legacy.beneficiary?.email, legacy.beneficiary?.inviteStatus]);
 
   // Show success toast the moment RSA key generation finishes
   useEffect(() => {
@@ -686,9 +698,9 @@ export default function LegacyScreen() {
   const handleSaveBeneficiary = (name: string, email: string) => {
     const previous = legacy.beneficiary;
     const beneficiaryChanged = previous && previous.email && previous.email !== email;
-    if (beneficiaryChanged) {
+    if (beneficiaryChanged && previous) {
       const ownerName = legacy.ownerName || t('legacy.ownerDefault');
-      notifyBeneficiaryRemoved(legacy.ownerEmail || '', ownerName, previous!.email).catch(() => {});
+      notifyBeneficiaryRemoved(legacy.ownerEmail || '', ownerName, previous.email).catch(() => {});
     }
 
     updateLegacy({ beneficiary: { name, email }, enabled: true, lastActiveAt: Date.now() });
@@ -894,7 +906,7 @@ export default function LegacyScreen() {
                   <Text style={styles.beneficiaryEmail}>{legacy.beneficiary.email}</Text>
                 </View>
                 {(() => {
-                  const st = legacy.beneficiary.inviteStatus;
+                  const st = legacy.beneficiary?.inviteStatus;
                   if (!st) return null;
                   const col = st === 'accepted' ? tc.green : st === 'rejected' ? tc.red : tc.orange;
                   const label = st === 'accepted' ? t('legacy.statusActive') : st === 'rejected' ? t('legacy.statusRejected') : t('legacy.statusPending');
@@ -951,7 +963,7 @@ export default function LegacyScreen() {
                 onPress={() => handleDaysSelect(d)}
               >
                 <Text style={[styles.dayChipText, legacy.absenceDays === d && { color: tc.purple }]}>
-                  {t(`legacy.days${d}` as any)}
+                  {t(`legacy.days${d}` as Parameters<typeof t>[0])}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -964,7 +976,7 @@ export default function LegacyScreen() {
                 onPress={() => handleDaysSelect(d)}
               >
                 <Text style={[styles.dayChipText, legacy.absenceDays === d && { color: tc.purple }]}>
-                  {t(`legacy.days${d}` as any)}
+                  {t(`legacy.days${d}` as Parameters<typeof t>[0])}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -1157,7 +1169,7 @@ export default function LegacyScreen() {
               )}
               <Text style={styles.sealBtnText}>
                 {sealState === 'loading'
-                  ? t(`legacy.sealPhase${sealPhaseIdx + 1}` as any)
+                  ? t(`legacy.sealPhase${sealPhaseIdx + 1}` as Parameters<typeof t>[0])
                   : sealState === 'done'
                     ? t('legacy.sealRefresh')
                     : t('legacy.sealNow')}

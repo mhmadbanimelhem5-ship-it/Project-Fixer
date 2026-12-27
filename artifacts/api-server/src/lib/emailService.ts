@@ -27,6 +27,7 @@ export async function createToken(
   recipientEmail: string,
   ownerName: string,
   meta: Record<string, string> = {},
+  ownerEmail?: string,
 ): Promise<string> {
   const token = crypto.randomBytes(32).toString('hex');
   const now = Date.now();
@@ -39,6 +40,7 @@ export async function createToken(
     status: 'pending',
     createdAt: now,
     expiresAt: now + TOKEN_TTL_MS,
+    createdBy: ownerEmail ?? null,
   });
   logger.info({ type, recipientEmailDomain: recipientEmail.split('@')[1] ?? 'unknown' }, 'Invite token stored in DB');
   return token;
@@ -128,15 +130,7 @@ function getTransporter(): nodemailer.Transporter {
       port: 587,
       secure: false,
       auth: { user, pass },
-      pool: true,
-      maxConnections: 3,
-      maxMessages: 100,
-      connectionTimeout: 10_000,
-      greetingTimeout: 8_000,
-      socketTimeout: 15_000,
     });
-    cachedSmtpUser = user;
-    cachedSmtpPass = pass;
   }
   return transporter;
 }
