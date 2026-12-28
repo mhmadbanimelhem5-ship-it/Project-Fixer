@@ -5461,7 +5461,7 @@ var require_raw_body = __commonJS({
       var limit = bytes.parse(opts.limit);
       var length = opts.length != null && !isNaN(opts.length) ? parseInt(opts.length, 10) : null;
       if (done) {
-        return readStream(stream, encoding, length, limit, wrap2(done));
+        return readStream(stream, encoding, length, limit, wrap3(done));
       }
       return new Promise(function executor(resolve, reject) {
         readStream(stream, encoding, length, limit, function onRead(err, buf) {
@@ -5587,7 +5587,7 @@ var require_raw_body = __commonJS({
         return {};
       }
     }
-    function wrap2(fn) {
+    function wrap3(fn) {
       var res;
       if (asyncHooks.AsyncResource) {
         res = new asyncHooks.AsyncResource(fn.name || "bound-anonymous-fn");
@@ -5672,7 +5672,7 @@ var require_on_finished = __commonJS({
         defer(listener, null, msg);
         return msg;
       }
-      attachListener(msg, wrap2(listener));
+      attachListener(msg, wrap3(listener));
       return msg;
     }
     function isFinished(msg) {
@@ -5747,7 +5747,7 @@ var require_on_finished = __commonJS({
         return {};
       }
     }
-    function wrap2(fn) {
+    function wrap3(fn) {
       var res;
       if (asyncHooks.AsyncResource) {
         res = new asyncHooks.AsyncResource(fn.name || "bound-anonymous-fn");
@@ -15898,7 +15898,7 @@ var require_text = __commonJS({
     module.exports = text2;
     function text2(options) {
       const normalizedOptions = normalizeOptions(options, "text/plain");
-      return function textParser(req, res, next) {
+      return function textParser2(req, res, next) {
         read(req, res, next, passthrough, debug7, normalizedOptions);
       };
     }
@@ -20821,27 +20821,27 @@ var require_router = __commonJS({
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var methods = METHODS.map((method) => method.toLowerCase());
-    module.exports = Router15;
+    module.exports = Router16;
     module.exports.Route = Route;
-    function Router15(options) {
-      if (!(this instanceof Router15)) {
-        return new Router15(options);
+    function Router16(options) {
+      if (!(this instanceof Router16)) {
+        return new Router16(options);
       }
       const opts = options || {};
-      function router15(req, res, next) {
-        router15.handle(req, res, next);
+      function router16(req, res, next) {
+        router16.handle(req, res, next);
       }
-      Object.setPrototypeOf(router15, this);
-      router15.caseSensitive = opts.caseSensitive;
-      router15.mergeParams = opts.mergeParams;
-      router15.params = {};
-      router15.strict = opts.strict;
-      router15.stack = [];
-      return router15;
+      Object.setPrototypeOf(router16, this);
+      router16.caseSensitive = opts.caseSensitive;
+      router16.mergeParams = opts.mergeParams;
+      router16.params = {};
+      router16.strict = opts.strict;
+      router16.stack = [];
+      return router16;
     }
-    Router15.prototype = function() {
+    Router16.prototype = function() {
     };
-    Router15.prototype.param = function param(name, fn) {
+    Router16.prototype.param = function param(name, fn) {
       if (!name) {
         throw new TypeError("argument name is required");
       }
@@ -20861,7 +20861,7 @@ var require_router = __commonJS({
       params.push(fn);
       return this;
     };
-    Router15.prototype.handle = function handle(req, res, callback) {
+    Router16.prototype.handle = function handle(req, res, callback) {
       if (!callback) {
         throw new TypeError("argument callback is required");
       }
@@ -20881,7 +20881,7 @@ var require_router = __commonJS({
       req.next = next;
       if (req.method === "OPTIONS") {
         methods2 = [];
-        done = wrap2(done, generateOptionsResponder(res, methods2));
+        done = wrap3(done, generateOptionsResponder(res, methods2));
       }
       req.baseUrl = parentUrl;
       req.originalUrl = req.originalUrl || req.url;
@@ -20988,7 +20988,7 @@ var require_router = __commonJS({
         }
       }
     };
-    Router15.prototype.use = function use(handler) {
+    Router16.prototype.use = function use(handler) {
       let offset = 0;
       let path = "/";
       if (typeof handler !== "function") {
@@ -21021,7 +21021,7 @@ var require_router = __commonJS({
       }
       return this;
     };
-    Router15.prototype.route = function route(path) {
+    Router16.prototype.route = function route(path) {
       const route2 = new Route(path);
       const layer = new Layer(path, {
         sensitive: this.caseSensitive,
@@ -21036,7 +21036,7 @@ var require_router = __commonJS({
       return route2;
     };
     methods.concat("all").forEach(function(method) {
-      Router15.prototype[method] = function(path) {
+      Router16.prototype[method] = function(path) {
         const route = this.route(path);
         route[method].apply(route, slice.call(arguments, 1));
         return this;
@@ -21192,7 +21192,7 @@ var require_router = __commonJS({
         next(err);
       }
     }
-    function wrap2(old, fn) {
+    function wrap3(old, fn) {
       return function proxy() {
         const args = new Array(arguments.length + 1);
         args[0] = old;
@@ -21219,13 +21219,13 @@ var require_application = __commonJS({
     var compileTrust = require_utils3().compileTrust;
     var resolve = __require("node:path").resolve;
     var once = require_once();
-    var Router15 = require_router();
+    var Router16 = require_router();
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var app2 = exports = module.exports = {};
     var trustProxyDefaultSymbol = "@@symbol:trust_proxy_default";
     app2.init = function init() {
-      var router15 = null;
+      var router16 = null;
       this.cache = /* @__PURE__ */ Object.create(null);
       this.engines = /* @__PURE__ */ Object.create(null);
       this.settings = /* @__PURE__ */ Object.create(null);
@@ -21234,13 +21234,13 @@ var require_application = __commonJS({
         configurable: true,
         enumerable: true,
         get: function getrouter() {
-          if (router15 === null) {
-            router15 = new Router15({
+          if (router16 === null) {
+            router16 = new Router16({
               caseSensitive: this.enabled("case sensitive routing"),
               strict: this.enabled("strict routing")
             });
           }
-          return router15;
+          return router16;
         }
       });
     };
@@ -21311,15 +21311,15 @@ var require_application = __commonJS({
       if (fns.length === 0) {
         throw new TypeError("app.use() requires a middleware function");
       }
-      var router15 = this.router;
+      var router16 = this.router;
       fns.forEach(function(fn2) {
         if (!fn2 || !fn2.handle || !fn2.set) {
-          return router15.use(path, fn2);
+          return router16.use(path, fn2);
         }
         debug7(".use app under %s", path);
         fn2.mountpath = path;
         fn2.parent = this;
-        router15.use(path, function mounted_app(req, res, next) {
+        router16.use(path, function mounted_app(req, res, next) {
           var orig = req.app;
           fn2.handle(req, res, function(err) {
             Object.setPrototypeOf(req, orig.request);
@@ -23904,7 +23904,7 @@ var require_express = __commonJS({
     var EventEmitter2 = __require("node:events").EventEmitter;
     var mixin = require_merge_descriptors();
     var proto = require_application();
-    var Router15 = require_router();
+    var Router16 = require_router();
     var req = require_request();
     var res = require_response();
     exports = module.exports = createApplication;
@@ -23926,8 +23926,8 @@ var require_express = __commonJS({
     exports.application = proto;
     exports.request = req;
     exports.response = res;
-    exports.Route = Router15.Route;
-    exports.Router = Router15;
+    exports.Route = Router16.Route;
+    exports.Router = Router16;
     exports.json = bodyParser.json;
     exports.raw = bodyParser.raw;
     exports.static = require_serve_static();
@@ -37038,8 +37038,8 @@ var require_to_regex_range = __commonJS({
       let relax = String(opts.relaxZeros);
       let shorthand = String(opts.shorthand);
       let capture = String(opts.capture);
-      let wrap2 = String(opts.wrap);
-      let cacheKey = min + ":" + max + "=" + relax + shorthand + capture + wrap2;
+      let wrap3 = String(opts.wrap);
+      let cacheKey = min + ":" + max + "=" + relax + shorthand + capture + wrap3;
       if (toRegexRange.cache.hasOwnProperty(cacheKey)) {
         return toRegexRange.cache[cacheKey].result;
       }
@@ -37309,9 +37309,9 @@ var require_fill_range = __commonJS({
     };
     var toRegex = (start, end, options) => {
       if (Array.isArray(start)) {
-        let wrap2 = options.wrap === true;
+        let wrap3 = options.wrap === true;
         let prefix = options.capture ? "" : "?:";
-        return wrap2 ? `(${prefix}${start.join("|")})` : start.join("|");
+        return wrap3 ? `(${prefix}${start.join("|")})` : start.join("|");
       }
       return toRegexRange(start, end, options);
     };
@@ -39874,7 +39874,7 @@ var require_micromatch = __commonJS({
 });
 
 // src/app.ts
-var import_express17 = __toESM(require_express2(), 1);
+var import_express18 = __toESM(require_express2(), 1);
 var import_cors = __toESM(require_lib3(), 1);
 
 // ../../node_modules/.pnpm/helmet@8.3.0/node_modules/helmet/index.mjs
@@ -71619,6 +71619,82 @@ router14.delete("/", async (req, res) => {
 });
 var account_default = router14;
 
+// src/routes/accountDeletion.ts
+var import_express17 = __toESM(require_express2(), 1);
+import nodemailer2 from "nodemailer";
+var router15 = (0, import_express17.Router)();
+var SUPPORT_EMAIL = "support@getauryx.com";
+var FROM_ADDRESS = process.env.RESEND_FROM_EMAIL?.trim() || "Auryx Support <support@getauryx.com>";
+var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+var ALLOWED_ORIGIN = "https://legal.getauryx.com";
+router15.use((_req, res, next) => {
+  res.setHeader("Access-Control-Allow-Origin", ALLOWED_ORIGIN);
+  res.setHeader("Vary", "Origin");
+  next();
+});
+async function sendMail2(to, subject, html) {
+  const resendKey = process.env.RESEND_API_KEY;
+  if (resendKey) {
+    const result = await new Resend(resendKey).emails.send({ from: FROM_ADDRESS, to, subject, html });
+    if (result.error) throw new Error(result.error.message);
+    return;
+  }
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+  if (user && pass) {
+    const transporter2 = nodemailer2.createTransport({ host: "smtp.gmail.com", port: 587, secure: false, auth: { user, pass } });
+    await transporter2.sendMail({ from: `"Auryx Vault" <${user}>`, to, subject, html });
+    return;
+  }
+  throw new Error("Email provider not configured");
+}
+function wrap2(body) {
+  return `<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8"></head>
+<body style="background:#0A0A0C;color:#C6C6CD;font-family:Arial,Helvetica,sans-serif;margin:0;padding:24px">
+<div style="max-width:560px;margin:0 auto;background:#141416;border:1px solid #232328;border-radius:20px;padding:36px;text-align:center">
+<div style="font-size:22px;font-weight:700;color:#E8C547;letter-spacing:3px">\u2B21 AURYX</div>
+<div style="font-size:12px;color:#6E6E76;margin:6px 0 26px">\u0639\u0627\u0644\u0645\u0643. \u0645\u062D\u0645\u064A \u0644\u0644\u0623\u0628\u062F.</div>
+${body}
+<div style="margin-top:26px;font-size:11px;color:#6E6E76">\u0628\u0631\u064A\u062F \u062A\u0644\u0642\u0627\u0626\u064A \u0645\u0646 \u0646\u0638\u0627\u0645 Auryx \u2014 \u0644\u0627 \u062A\u0631\u062F \u0639\u0644\u064A\u0647 \u0645\u0628\u0627\u0634\u0631\u0629\u064B.</div>
+</div></body></html>`;
+}
+router15.post("/request", authLimiter, (0, import_express17.text)({ type: "*/*", limit: "10kb" }), async (req, res) => {
+  try {
+    let payload = {};
+    try {
+      payload = JSON.parse(typeof req.body === "string" ? req.body : "{}");
+    } catch {
+      payload = {};
+    }
+    const email2 = typeof payload.email === "string" ? payload.email.trim().toLowerCase() : "";
+    const page3 = typeof payload.page === "string" ? payload.page.slice(0, 200) : "";
+    if (!EMAIL_RE.test(email2)) {
+      res.status(400).json({ ok: false, error: "\u0635\u064A\u063A\u0629 \u0627\u0644\u0628\u0631\u064A\u062F \u063A\u064A\u0631 \u0635\u062D\u064A\u062D\u0629." });
+      return;
+    }
+    logger.info({ email: email2, page: page3 }, "Account deletion request received");
+    const supportHtml = wrap2(`
+      <p style="font-size:15px;color:#F2F2F4;line-height:2">\u0637\u0644\u0628 \u062D\u0630\u0641 \u062D\u0633\u0627\u0628 \u062C\u062F\u064A\u062F \u0645\u0646 \u0635\u0641\u062D\u0629 \u062E\u0627\u0631\u062C \u0627\u0644\u062A\u0637\u0628\u064A\u0642.</p>
+      <p style="font-size:14px;line-height:2.2;color:#C6C6CD">\u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0631\u0633\u0645\u064A: <strong style="color:#E8C547">${email2}</strong><br>\u0645\u0635\u062F\u0631 \u0627\u0644\u0637\u0644\u0628: ${page3 || "\u063A\u064A\u0631 \u0645\u0639\u0631\u0648\u0641"}</p>
+      <p style="font-size:12.5px;color:#8F8F98;line-height:2">\u0639\u0627\u0644\u062C \u0627\u0644\u0637\u0644\u0628 \u064A\u062F\u0648\u064A\u064B\u0627 \u062E\u0644\u0627\u0644 7 \u0623\u064A\u0627\u0645. \u062A\u0630\u0643\u0651\u0631: \u062A\u0633\u062C\u064A\u0644 \u062F\u062E\u0648\u0644 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u062E\u0644\u0627\u0644 \u0641\u062A\u0631\u0629 \u0627\u0644\u0645\u0639\u0627\u0644\u062C\u0629 \u064A\u0644\u063A\u064A \u0627\u0644\u0637\u0644\u0628 \u062A\u0644\u0642\u0627\u0626\u064A\u064B\u0627.</p>
+    `);
+    const receiptHtml = wrap2(`
+      <p style="font-size:15px;color:#F2F2F4;line-height:2">\u0627\u0633\u062A\u0644\u0645\u0646\u0627 \u0637\u0644\u0628 \u062D\u0630\u0641 \u062D\u0633\u0627\u0628 Auryx \u0627\u0644\u0645\u0631\u062A\u0628\u0637 \u0628\u0647\u0630\u0627 \u0627\u0644\u0628\u0631\u064A\u062F.</p>
+      <p style="font-size:13px;color:#8F8F98;line-height:2">\u062A\u064F\u0639\u0627\u0644\u064E\u062C \u0627\u0644\u0637\u0644\u0628\u0627\u062A \u064A\u062F\u0648\u064A\u064B\u0627 \u0644\u0643\u0644 \u062D\u0633\u0627\u0628 \u0648\u0639\u0627\u062F\u0629\u064B \u062E\u0644\u0627\u0644 7 \u0623\u064A\u0627\u0645\u060C \u0648\u064A\u0645\u0643\u0646\u0643 \u0627\u0633\u062A\u062E\u062F\u0627\u0645 \u062D\u0633\u0627\u0628\u0643 \u0628\u0634\u0643\u0644 \u0637\u0628\u064A\u0639\u064A \u062E\u0644\u0627\u0644 \u0647\u0630\u0647 \u0627\u0644\u0645\u062F\u0629. \u0625\u0630\u0627 \u0633\u062C\u0651\u0644\u062A \u0627\u0644\u062F\u062E\u0648\u0644 \u0625\u0644\u0649 \u062D\u0633\u0627\u0628\u0643 \u062E\u0644\u0627\u0644 \u0641\u062A\u0631\u0629 \u0627\u0644\u0645\u0639\u0627\u0644\u062C\u0629\u060C \u064A\u064F\u0644\u063A\u0649 \u0627\u0644\u0637\u0644\u0628 \u062A\u0644\u0642\u0627\u0626\u064A\u064B\u0627.</p>
+      <p style="font-size:12.5px;color:#8F8F98;line-height:2">\u0625\u0646 \u0644\u0645 \u062A\u0643\u0646 \u0623\u0646\u062A \u0645\u0646 \u0623\u0631\u0633\u0644 \u0627\u0644\u0637\u0644\u0628\u060C \u062A\u062C\u0627\u0647\u0644 \u0647\u0630\u0647 \u0627\u0644\u0631\u0633\u0627\u0644\u0629 \u0648\u0644\u0646 \u064A\u064F\u062D\u0630\u0641 \u0634\u064A\u0621.</p>
+    `);
+    await sendMail2(SUPPORT_EMAIL, `\u0637\u0644\u0628 \u062D\u0630\u0641 \u062D\u0633\u0627\u0628 Auryx \u2014 ${email2}`, supportHtml);
+    sendMail2(email2, "\u062A\u0645 \u0627\u0633\u062A\u0644\u0627\u0645 \u0637\u0644\u0628 \u062D\u0630\u0641 \u062D\u0633\u0627\u0628 Auryx", receiptHtml).catch(
+      (err) => logger.error({ err, email: email2 }, "Deletion receipt mail failed")
+    );
+    res.json({ ok: true });
+  } catch (err) {
+    logger.error({ err }, "Account deletion request failed");
+    res.status(502).json({ ok: false, error: "\u062A\u0639\u0630\u0631 \u0625\u0631\u0633\u0627\u0644 \u0627\u0644\u0637\u0644\u0628 \u0627\u0644\u0622\u0646. \u062D\u0627\u0648\u0644 \u0645\u062C\u062F\u062F\u064B\u0627 \u0623\u0648 \u0631\u0627\u0633\u0644 \u0627\u0644\u062F\u0639\u0645 \u0645\u0628\u0627\u0634\u0631\u0629." });
+  }
+});
+var accountDeletion_default = router15;
+
 // ../../node_modules/.pnpm/httpxy@0.5.5/node_modules/httpxy/dist/index.mjs
 import httpNative, { request } from "node:http";
 import httpsNative, { request as request$1 } from "node:https";
@@ -72573,11 +72649,11 @@ function parsePathRewriteRules(rewriteConfig) {
 var debug4 = Debug.extend("router");
 async function getTarget(req, res, config) {
   let newTarget;
-  const router15 = config.router;
-  if (isPlainObject(router15)) {
-    newTarget = getTargetFromProxyTable(req, router15);
-  } else if (typeof router15 === "function") {
-    newTarget = await router15(req, res, config);
+  const router16 = config.router;
+  if (isPlainObject(router16)) {
+    newTarget = getTargetFromProxyTable(req, router16);
+  } else if (typeof router16 === "function") {
+    newTarget = await router16(req, res, config);
   }
   return newTarget;
 }
@@ -72883,7 +72959,7 @@ function clerkProxyMiddleware() {
 }
 
 // src/app.ts
-var app = (0, import_express17.default)();
+var app = (0, import_express18.default)();
 app.set("trust proxy", 1);
 app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 var clerkAuthMiddleware = clerkMiddleware();
@@ -72907,7 +72983,9 @@ var allowedOrigins = new Set(
     process.env.REPLIT_DEV_DOMAIN,
     process.env.REPLIT_DOMAINS,
     "https://getauryx.com",
-    "https://www.getauryx.com"
+    "https://www.getauryx.com",
+    "https://legal.getauryx.com"
+    // ← بوابة حذف الحساب خارج التطبيق
   ].flatMap((value) => value ? value.split(",") : []).map((value) => value.startsWith("http") ? value : `https://${value}`).map((value) => value.replace(/\/+$/, ""))
 );
 var isLocalDevelopmentOrigin = (origin) => /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(origin);
@@ -72925,12 +73003,13 @@ app.use(helmet({
   contentSecurityPolicy: false,
   crossOriginResourcePolicy: { policy: "cross-origin" }
 }));
-app.use("/api/subscriptions/webhook", import_express17.default.raw({ type: "application/json", limit: "1mb", inflate: false }));
-app.use(import_express17.default.json());
-app.use(import_express17.default.urlencoded({ extended: true }));
+app.use("/api/subscriptions/webhook", import_express18.default.raw({ type: "application/json", limit: "1mb", inflate: false }));
+app.use(import_express18.default.json());
+app.use(import_express18.default.urlencoded({ extended: true }));
 app.use("/api/", generalLimiter);
 app.use("/api/cron", cron_default);
 app.use("/api/account", account_default);
+app.use("/api/account-deletion", accountDeletion_default);
 app.use("/api", routes_default);
 app.get("/", (_req, res) => {
   res.json({ status: "ok", message: "Auryx API is running \u{1F680}", endpoints: "/api/v1/*" });

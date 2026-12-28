@@ -5,6 +5,7 @@ import pinoHttp from "pino-http";
 import router from "./routes";
 import cronRouter from "./routes/cron";
 import accountRouter from "./routes/account"; // ← حذف الحساب
+import accountDeletionRouter from "./routes/accountDeletion"; // ← بوابة حذف الحساب خارج التطبيق
 import { logger } from "./lib/logger";
 import { generalLimiter } from "./middleware/rateLimit";
 import { clerkMiddleware } from "@clerk/express";
@@ -45,6 +46,7 @@ const allowedOrigins = new Set(
     process.env.REPLIT_DOMAINS,
     "https://getauryx.com",
     "https://www.getauryx.com",
+    "https://legal.getauryx.com", // ← بوابة حذف الحساب خارج التطبيق
   ]
     .flatMap((value) => (value ? value.split(",") : []))
     .map((value) => (value.startsWith("http") ? value : `https://${value}`))
@@ -76,6 +78,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use("/api/", generalLimiter);
 app.use("/api/cron", cronRouter);
 app.use("/api/account", accountRouter); // ← حذف الحساب (خلف Clerk + generalLimiter تلقائيًا)
+app.use("/api/account-deletion", accountDeletionRouter); // ← بوابة حذف الحساب خارج التطبيق (مسار عمومي، authLimiter داخله)
 
 app.use("/api", router);
 
