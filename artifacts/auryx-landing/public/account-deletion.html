@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>طلب حذف الحساب — Auryx</title>
+<meta name="description" content="اطلب حذف حساب Auryx وبياناته خارج التطبيق عبر نموذج يصل مباشرة إلى فريق الدعم. معالجة يدوية خلال 7 أيام كحد أقصى.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0A0A0C; --panel:#141416; --panel-2:#1B1B1F; --field:#0F0F12;
+  --line:#232328; --line-2:#2A2A30;
+  --gold:#E8C547; --gold-deep:#C9A227; --purple:#8B5CF6;
+  --text:#F2F2F4; --body:#C6C6CD; --muted:#8F8F98; --dim:#6E6E76;
+  --green:#34D399; --red:#F87171;
+  --font:'Rubik','Segoe UI',Tahoma,Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;scroll-padding-top:84px}
+body{background:var(--bg);color:var(--body);font-family:var(--font);line-height:2;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:
+  radial-gradient(46rem 26rem at 50% -12%,rgba(232,197,71,.07),transparent 62%),
+  radial-gradient(40rem 24rem at 88% 112%,rgba(139,92,246,.06),transparent 60%)}
+::selection{background:rgba(232,197,71,.32);color:var(--text)}
+*{scrollbar-width:thin;scrollbar-color:var(--gold-deep) var(--panel)}
+::-webkit-scrollbar{width:10px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--gold-deep);border-radius:8px;border:2px solid var(--bg)}
+::-webkit-scrollbar-thumb:hover{background:var(--gold)}
+a{color:var(--gold);text-decoration:none}
+a:hover{text-decoration:underline}
+header{position:sticky;top:0;z-index:40;background:rgba(10,10,12,.92);backdrop-filter:blur(10px);border-bottom:1px solid #1E1E22}
+.nav{max-width:1100px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;padding:12px 20px}
+.brand{display:flex;align-items:center;gap:12px;color:#E6E6EA;font-weight:600;letter-spacing:.35em;font-size:15px}
+.brand .mark{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:rgba(232,197,71,.1);border:1px solid rgba(232,197,71,.45)}
+.home{color:var(--muted);font-size:13px;display:inline-flex;align-items:center;gap:8px}
+.home:hover{color:var(--text);text-decoration:none}
+.hero{max-width:820px;margin:0 auto;text-align:center;padding:64px 20px 36px}
+.kicker{color:var(--gold);font-size:13px;font-weight:500}
+h1{color:var(--text);font-size:clamp(30px,5.4vw,42px);font-weight:700;line-height:1.5;margin:10px 0 6px}
+.hero .sub{color:var(--muted);font-size:15px}
+.hero .updated{color:var(--dim);font-size:13px;margin-top:10px}
+.langs{display:flex;justify-content:center;gap:12px;margin-top:26px}
+.langs button{font-family:var(--font);font-size:14px;font-weight:500;border-radius:999px;padding:10px 26px;cursor:pointer;transition:filter .2s,background .2s,color .2s}
+.langs button.on{background:var(--gold);color:#131313;border:1px solid var(--gold);font-weight:600}
+.langs button.off{background:#17171A;color:#9A9AA2;border:1px solid var(--line-2)}
+.langs button.off:hover{color:var(--text)}
+.card{max-width:900px;margin:0 auto 70px;background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:clamp(24px,4.6vw,44px);box-shadow:0 24px 70px rgba(0,0,0,.5)}
+.box{border-radius:12px;padding:18px 22px;font-size:14px;line-height:2.1;margin:18px 0}
+.box.gold{background:#1D1A10;border-inline-start:3px solid var(--gold)}
+.box.purple{background:#16131F;border-inline-start:3px solid var(--purple)}
+.box strong{color:var(--text)}
+h2{color:var(--gold);font-size:17px;font-weight:600;margin:36px 0 0;padding-bottom:12px;border-bottom:1px solid var(--line)}
+h2:first-of-type{margin-top:26px}
+p{font-size:14.5px;margin:14px 0}
+ul{margin:12px 0;padding-inline-start:6px;list-style:none}
+ul li{position:relative;padding-inline-start:20px;font-size:14px;margin:8px 0}
+ul li::before{content:"";position:absolute;inset-inline-start:2px;top:.85em;width:7px;height:7px;border-radius:50%;background:var(--gold)}
+label{display:block;color:var(--text);font-size:13.5px;font-weight:500;margin:18px 0 8px}
+input[type=email]{width:100%;background:var(--field);border:1px solid var(--line-2);border-radius:12px;color:var(--text);font-family:var(--font);font-size:15px;padding:14px 16px;outline:none;transition:border-color .2s,box-shadow .2s}
+input[type=email]::placeholder{color:var(--dim)}
+input[type=email]:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(232,197,71,.16)}
+input.invalid{border-color:var(--red);box-shadow:0 0 0 3px rgba(248,113,113,.14)}
+.hint{font-size:12px;color:var(--dim);margin-top:8px;min-height:20px}
+.hint.err{color:var(--red)}
+.hint.ok{color:var(--green)}
+.hp{position:absolute;inset-inline-start:-9999px;width:1px;height:1px;opacity:0}
+button.submit{margin-top:20px;width:100%;border:none;border-radius:12px;padding:15px;font-family:var(--font);font-size:15px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;background:var(--line-2);color:var(--dim);transition:background .25s,color .25s,box-shadow .25s,transform .1s}
+button.submit.ready{background:var(--gold);color:#131313;box-shadow:0 10px 28px rgba(232,197,71,.22)}
+button.submit.ready:hover{filter:brightness(1.07)}
+button.submit.ready:active{transform:scale(.99)}
+button.submit:disabled{cursor:not-allowed}
+.spin{width:16px;height:16px;border-radius:50%;border:2px solid rgba(19,19,19,.3);border-top-color:#131313;animation:sp .7s linear infinite;display:none}
+button.loading .spin{display:block}
+@keyframes sp{to{transform:rotate(360deg)}}
+.note{font-size:12.5px;color:var(--muted);line-height:1.95;margin-top:14px}
+.banner{display:none;margin-top:16px;border-radius:12px;padding:12px 16px;font-size:13px;background:rgba(248,113,113,.1);border:1px solid rgba(248,113,113,.4);color:#FCA5A5}
+.success{display:none;text-align:center;padding:10px 0 4px}
+.success.show{display:block;animation:pop .45s cubic-bezier(.2,.9,.3,1.15)}
+@keyframes pop{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:scale(1)}}
+.success .ring{width:74px;height:74px;margin:0 auto 16px;border-radius:50%;display:grid;place-items:center;background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.4)}
+.success h3{color:var(--text);font-size:20px;font-weight:700;margin-bottom:8px}
+.success .echo{font-size:13px;color:var(--muted)}
+.success .echo b{color:var(--gold);font-weight:600;direction:ltr;unicode-bidi:embed}
+.success .light{font-size:12.5px;color:var(--muted);line-height:1.95;max-width:56ch;margin:14px auto 0}
+.success .sep{height:1px;background:var(--line);max-width:320px;margin:20px auto}
+footer{border-top:1px solid #1E1E22;padding:26px 20px 42px;text-align:center;color:var(--dim);font-size:12.5px}
+footer .links{display:flex;justify-content:center;gap:22px;flex-wrap:wrap;margin-bottom:10px}
+[data-reveal]{opacity:0;transform:translateY(16px);transition:opacity .55s ease,transform .55s ease}
+[data-reveal].in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}[data-reveal]{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="nav">
+    <div class="brand">
+      <span class="mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 3l7 3v6c0 4.4-2.9 7.4-7 9-4.1-1.6-7-4.6-7-9V6l7-3z" stroke="#E8C547" stroke-width="1.7"/></svg></span>
+      AURYX
+    </div>
+    <a class="home" href="./" data-i18n="home">العودة للصفحة الرئيسية<span style="font-size:15px">→</span></a>
+  </div>
+</header>
+
+<div class="hero">
+  <div class="kicker" data-i18n="kicker">حذف الحساب خارج التطبيق</div>
+  <h1 data-i18n="title">طلب حذف الحساب</h1>
+  <div class="sub" data-i18n="sub">Auryx – الخزنة الرقمية وإدارة الإرث الرقمي</div>
+  <div class="updated" data-i18n="updated">آخر تحديث: 29 ديسمبر 2026</div>
+  <div class="langs">
+    <button type="button" id="lang-ar" class="on">العربية</button>
+    <button type="button" id="lang-en" class="off">English</button>
+  </div>
+</div>
+
+<main class="card">
+  <div class="box gold" data-reveal>
+    <strong data-i18n="sumLead">ملخص مهم:</strong>
+    <span data-i18n="sumBody">يمكنك طلب حذف حساب Auryx وجميع بياناته دون تثبيت التطبيق أو تسجيل الدخول. عبّئ بريدك الرسمي المسجّل في التطبيق وأرسل الطلب؛ يصل مباشرة إلى support@getauryx.com وتتم معالجته يدويًا.</span>
+  </div>
+
+  <h2 data-reveal data-i18n="s1">1. كيف تعمل العملية</h2>
+  <ul data-reveal>
+    <li data-i18n="s1a">عبّئ البريد الرسمي نفسه المسجّل به حسابك في التطبيق؛ الطلبات من بريد غير مسجّل لا تُعالَج.</li>
+    <li data-i18n="s1b">اضغط «إرسال طلب الحذف» ليصل الطلب مباشرة إلى فريق الدعم.</li>
+    <li data-i18n="s1c">تصلك رسالة تأكيد إلى بريدك تفيد باستلام الطلب.</li>
+    <li data-i18n="s1d">تُعالَج الطلبات يدويًا لكل حساب، وعادةً تكتمل المعالجة خلال 7 أيام.</li>
+  </ul>
+
+  <h2 id="request" data-reveal data-i18n="s2">2. نموذج طلب الحذف</h2>
+  <form id="del-form" novalidate data-reveal>
+    <div id="form-body">
+      <label for="email" data-i18n="emailLabel">البريد الرسمي المسجّل في التطبيق</label>
+      <input type="email" id="email" name="email" autocomplete="email" placeholder="name@example.com" dir="ltr" style="text-align:left">
+      <div class="hint" id="email-hint" data-i18n="emailHint">استخدم البريد الذي أنشأت به حساب Auryx.</div>
+      <input class="hp" type="text" name="_honey" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button class="submit" id="submit" type="submit" disabled>
+        <span class="spin" aria-hidden="true"></span>
+        <span id="submit-label" data-i18n="submit">إرسال طلب الحذف</span>
+      </button>
+      <div class="banner" id="error" role="alert"></div>
+      <p class="note" data-i18n="formNote">تُعالَج طلبات الحذف يدويًا لكل حساب وعادةً خلال 7 أيام، ويمكنك استخدام حسابك بشكل طبيعي خلال هذه المدة. تسجيل الدخول إلى الحساب خلال فترة المعالجة يلغي الطلب تلقائيًا.</p>
+    </div>
+    <div class="success" id="success">
+      <div class="ring"><svg width="32" height="32" viewBox="0 0 24 24" fill="none"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="#34D399" stroke-width="2.4" stroke-linecap="round"/></svg></div>
+      <h3 id="success-title" data-i18n="okTitle">تم إرسال طلب الحذف</h3>
+      <p class="echo"><span data-i18n="okEcho">البريد المسجّل في الطلب:</span> <b id="echo-email">—</b></p>
+      <div class="sep"></div>
+      <p class="light" data-i18n="okLight1">تُعالَج طلبات الحذف يدويًا لكل حساب، وعادةً تكتمل المعالجة خلال 7 أيام. يمكنك استخدام حسابك بشكل طبيعي خلال هذه المدة.</p>
+      <p class="light" data-i18n="okLight2">إذا سجّلت الدخول إلى حسابك خلال فترة المعالجة، يُلغى طلب الحذف تلقائيًا وتبقى بياناتك كما هي.</p>
+      <p class="light"><a id="support-link" href="mailto:support@getauryx.com" data-i18n="okFallback">لم تصلك رسالة التأكيد؟ راسل الدعم مباشرة</a></p>
+    </div>
+  </form>
+
+  <h2 data-reveal data-i18n="s3">3. ما الذي يحدث عند تنفيذ الحذف</h2>
+  <div class="box purple" data-reveal data-i18n="s3Box">حذف نهائي وغير قابل للاسترجاع: عناصر الخزنة المشفرة، مفاتيح التشفير، روابط الأوصياء والمستفيدين، ورموز الدعوات وبروتوكول الطوارئ. لا يبقى لأي طرف وصول إلى بياناتك.</div>
+  <p data-reveal data-i18n="s3Note">قد تُحتفظ سجلات الفوترة والاشتراكات بشكل مجهول الهوية للمدد التي تفرضها الالتزامات المالية والقانونية، وفق ما توضحه سياسة الخصوصية.</p>
+
+  <h2 data-reveal data-i18n="s4">4. الإلغاء التلقائي عند تسجيل الدخول</h2>
+  <div class="box gold" data-reveal data-i18n="s4Box">إذا سجّلت الدخول إلى حسابك قبل تنفيذ الحذف، يُلغى طلب الحذف تلقائيًا وتبقى بياناتك كما هي. يمكنك إرسال طلب جديد لاحقًا من هذه الصفحة متى أردت.</div>
+</main>
+
+<footer>
+  <div class="links">
+    <a href="./" data-i18n="home2">الصفحة الرئيسية</a>
+    <a href="#request" data-i18n="footForm">نموذج الحذف</a>
+    <a href="mailto:support@getauryx.com">support@getauryx.com</a>
+  </div>
+  <div>© <span id="year">2026</span> Auryx</div>
+</footer>
+
+<script>
+(function(){
+  'use strict';
+  var SUPPORT = 'support@getauryx.com';
+  var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  var I18N = {
+    ar: {
+      home:'العودة للصفحة الرئيسية<span style="font-size:15px">→</span>',
+      kicker:'حذف الحساب خارج التطبيق', title:'طلب حذف الحساب',
+      sub:'Auryx – الخزنة الرقمية وإدارة الإرث الرقمي', updated:'آخر تحديث: 29 ديسمبر 2026',
+      sumLead:'ملخص مهم:',
+      sumBody:'يمكنك طلب حذف حساب Auryx وجميع بياناته دون تثبيت التطبيق أو تسجيل الدخول. عبّئ بريدك الرسمي المسجّل في التطبيق وأرسل الطلب؛ يصل مباشرة إلى support@getauryx.com وتتم معالجته يدويًا.',
+      s1:'1. كيف تعمل العملية',
+      s1a:'عبّئ البريد الرسمي نفسه المسجّل به حسابك في التطبيق؛ الطلبات من بريد غير مسجّل لا تُعالَج.',
+      s1b:'اضغط «إرسال طلب الحذف» ليصل الطلب مباشرة إلى فريق الدعم.',
+      s1c:'تصلك رسالة تأكيد إلى بريدك تفيد باستلام الطلب.',
+      s1d:'تُعالَج الطلبات يدويًا لكل حساب، وعادةً تكتمل المعالجة خلال 7 أيام.',
+      s2:'2. نموذج طلب الحذف', emailLabel:'البريد الرسمي المسجّل في التطبيق',
+      emailHint:'استخدم البريد الذي أنشأت به حساب Auryx.', emailBad:'صيغة البريد غير صحيحة.', emailOk:'صيغة البريد سليمة.',
+      submit:'إرسال طلب الحذف', sending:'جارٍ الإرسال…',
+      formNote:'تُعالَج طلبات الحذف يدويًا لكل حساب وعادةً خلال 7 أيام، ويمكنك استخدام حسابك بشكل طبيعي خلال هذه المدة. تسجيل الدخول إلى الحساب خلال فترة المعالجة يلغي الطلب تلقائيًا.',
+      okTitle:'تم إرسال طلب الحذف', okEcho:'البريد المسجّل في الطلب:',
+      okLight1:'تُعالَج طلبات الحذف يدويًا لكل حساب، وعادةً تكتمل المعالجة خلال 7 أيام. يمكنك استخدام حسابك بشكل طبيعي خلال هذه المدة.',
+      okLight2:'إذا سجّلت الدخول إلى حسابك خلال فترة المعالجة، يُلغى طلب الحذف تلقائيًا وتبقى بياناتك كما هي.',
+      okFallback:'لم تصلك رسالة التأكيد؟ راسل الدعم مباشرة',
+      fbTitle:'تم تجهيز رسالة الطلب في بريدك', fbBody:'اضغط «إرسال» في تطبيق البريد لإتمام الطلب، ثم يتابعه فريق الدعم يدويًا.',
+      s3:'3. ما الذي يحدث عند تنفيذ الحذف',
+      s3Box:'حذف نهائي وغير قابل للاسترجاع: عناصر الخزنة المشفرة، مفاتيح التشفير، روابط الأوصياء والمستفيدين، ورموز الدعوات وبروتوكول الطوارئ. لا يبقى لأي طرف وصول إلى بياناتك.',
+      s3Note:'قد تُحتفظ سجلات الفوترة والاشتراكات بشكل مجهول الهوية للمدد التي تفرضها الالتزامات المالية والقانونية، وفق ما توضحه سياسة الخصوصية.',
+      s4:'4. الإلغاء التلقائي عند تسجيل الدخول',
+      s4Box:'إذا سجّلت الدخول إلى حسابك قبل تنفيذ الحذف، يُلغى طلب الحذف تلقائيًا وتبقى بياناتك كما هي. يمكنك إرسال طلب جديد لاحقًا من هذه الصفحة متى أردت.',
+      home2:'الصفحة الرئيسية', footForm:'نموذج الحذف',
+      errNet:'تعذر الإرسال عبر النموذج. سنفتح لك رسالة جاهزة في بريدك.',
+      mailSubject:'طلب حذف حساب Auryx — ', mailBody:'البريد الرسمي المسجّل في التطبيق: ',
+      autoReply:'استلمنا طلب حذف حساب Auryx المرتبط بهذا البريد. تُعالَج الطلبات يدويًا وعادةً خلال 7 أيام، ويمكنك استخدام حسابك خلالها. تسجيل الدخول إلى الحساب خلال فترة المعالجة يلغي الطلب تلقائيًا. إن لم تكن أنت من أرسل الطلب فتجاهل هذه الرسالة.'
+    },
+    en: {
+      home:'Back to homepage<span style="font-size:15px">→</span>',
+      kicker:'Account deletion outside the app', title:'Account Deletion Request',
+      sub:'Auryx – Digital Vault & Digital Legacy Management', updated:'Last updated: December 29, 2026',
+      sumLead:'Important summary:',
+      sumBody:'You can request deletion of your Auryx account and all its data without installing the app or signing in. Enter the official email registered in the app and submit; the request goes directly to support@getauryx.com and is processed manually.',
+      s1:'1. How the process works',
+      s1a:'Enter the same official email registered with your app account; requests from unregistered emails are not processed.',
+      s1b:'Press "Send deletion request" to deliver it directly to the support team.',
+      s1c:'A confirmation email is sent to your inbox.',
+      s1d:'Requests are processed manually per account, usually completed within 7 days.',
+      s2:'2. Deletion request form', emailLabel:'Official email registered in the app',
+      emailHint:'Use the email you created your Auryx account with.', emailBad:'Invalid email format.', emailOk:'Email format looks valid.',
+      submit:'Send deletion request', sending:'Sending…',
+      formNote:'Deletion requests are processed manually per account, usually within 7 days, and you may keep using your account meanwhile. Signing in to the account during processing cancels the request automatically.',
+      okTitle:'Deletion request sent', okEcho:'Email in the request:',
+      okLight1:'Deletion requests are processed manually per account, usually completed within 7 days. You may keep using your account normally during this period.',
+      okLight2:'If you sign in to your account during processing, the deletion request is cancelled automatically and your data remains intact.',
+      okFallback:'No confirmation email? Contact support directly',
+      fbTitle:'Your request email is ready in your mail app', fbBody:'Press "Send" in your mail app to complete the request; the support team then handles it manually.',
+      s3:'3. What happens when deletion is executed',
+      s3Box:'Permanent, unrecoverable deletion: encrypted vault items, encryption keys, guardian & beneficiary links, invite tokens and the emergency protocol. No party retains access to your data.',
+      s3Note:'Billing and subscription records may be retained in anonymized form for periods required by financial and legal obligations, as described in the Privacy Policy.',
+      s4:'4. Automatic cancellation upon sign-in',
+      s4Box:'If you sign in to your account before deletion is executed, the request is cancelled automatically and your data remains intact. You may submit a new request later from this page.',
+      home2:'Homepage', footForm:'Deletion form',
+      errNet:'Form submission failed. We will open a ready-made email in your mail app.',
+      mailSubject:'Auryx account deletion request — ', mailBody:'Official email registered in the app: ',
+      autoReply:'We received an Auryx account deletion request for this email. Requests are processed manually, usually within 7 days, and you may keep using your account meanwhile. Signing in during processing cancels the request automatically. If you did not submit this request, ignore this message.'
+    }
+  };
+  var lang = 'ar';
+  try { lang = localStorage.getItem('auryx-legal-lang') === 'en' ? 'en' : 'ar'; } catch(e){}
+  var email = document.getElementById('email');
+  var hint = document.getElementById('email-hint');
+  var submit = document.getElementById('submit');
+  var submitLabel = document.getElementById('submit-label');
+  var errorBox = document.getElementById('error');
+  var formBody = document.getElementById('form-body');
+  var success = document.getElementById('success');
+  var successTitle = document.getElementById('success-title');
+  var echoEmail = document.getElementById('echo-email');
+  var supportLink = document.getElementById('support-link');
+  var sent = false;
+
+  function t(k){ return I18N[lang][k]; }
+  function applyLang(){
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+    document.title = lang === 'ar' ? 'طلب حذف الحساب — Auryx' : 'Account Deletion Request — Auryx';
+    var nodes = document.querySelectorAll('[data-i18n]');
+    for (var i=0;i<nodes.length;i++){
+      var k = nodes[i].getAttribute('data-i18n');
+      if (k === 'home') nodes[i].innerHTML = t(k);
+      else if (nodes[i].id === 'submit-label' && submit.classList.contains('loading')) nodes[i].textContent = t('sending');
+      else if (nodes[i].id === 'success-title' && sent) nodes[i].textContent = t(successTitle.getAttribute('data-mode') === 'fb' ? 'fbTitle' : 'okTitle');
+      else nodes[i].textContent = t(k);
+    }
+    email.placeholder = 'name@example.com';
+    document.getElementById('lang-ar').className = lang === 'ar' ? 'on' : 'off';
+    document.getElementById('lang-en').className = lang === 'en' ? 'on' : 'off';
+    refreshHint();
+    try { localStorage.setItem('auryx-legal-lang', lang); } catch(e){}
+  }
+  document.getElementById('lang-ar').addEventListener('click', function(){ lang='ar'; applyLang(); });
+  document.getElementById('lang-en').addEventListener('click', function(){ lang='en'; applyLang(); });
+
+  function emailValid(){ return EMAIL_RE.test(email.value.trim()); }
+  function refreshHint(){
+    var v = email.value.trim();
+    if (!v){ email.classList.remove('invalid'); hint.className='hint'; hint.textContent=t('emailHint'); }
+    else if (!emailValid()){ email.classList.add('invalid'); hint.className='hint err'; hint.textContent=t('emailBad'); }
+    else { email.classList.remove('invalid'); hint.className='hint ok'; hint.textContent=t('emailOk'); }
+    submit.disabled = !emailValid();
+    submit.classList.toggle('ready', emailValid());
+  }
+  email.addEventListener('input', refreshHint);
+
+  function mailtoHref(addr){
+    return 'mailto:' + SUPPORT +
+      '?subject=' + encodeURIComponent(t('mailSubject') + addr) +
+      '&body=' + encodeURIComponent(t('mailBody') + addr + '\n\n' + t('autoReply'));
+  }
+  function showSuccess(mode, addr){
+    sent = true;
+    successTitle.setAttribute('data-mode', mode);
+    successTitle.textContent = t(mode === 'fb' ? 'fbTitle' : 'okTitle');
+    echoEmail.textContent = addr;
+    supportLink.href = mailtoHref(addr);
+    formBody.style.display = 'none';
+    success.classList.add('show');
+    success.scrollIntoView({ behavior:'smooth', block:'center' });
+  }
+
+  document.getElementById('del-form').addEventListener('submit', function(ev){
+    ev.preventDefault();
+    errorBox.style.display = 'none';
+    if (!emailValid()){ refreshHint(); return; }
+    var addr = email.value.trim().toLowerCase();
+    submit.disabled = true; submit.classList.add('loading'); submitLabel.textContent = t('sending');
+    fetch('https://formsubmit.co/ajax/' + SUPPORT, {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json', 'Accept':'application/json' },
+      body: JSON.stringify({
+        email: addr,
+        _subject: t('mailSubject') + addr,
+        _template: 'table',
+        _captcha: 'false',
+        _autoresponse: t('autoReply'),
+        message: t('mailBody') + addr,
+        page: location.href
+      })
+    }).then(function(r){ return r.json(); }).then(function(j){
+      if (j && (j.success === 'true' || j.success === true)) { showSuccess('ok', addr); }
+      else { throw new Error('rejected'); }
+    }).catch(function(){
+      errorBox.textContent = t('errNet');
+      errorBox.style.display = 'block';
+      window.location.href = mailtoHref(addr);
+      showSuccess('fb', addr);
+    });
+  });
+
+  document.getElementById('year').textContent = String(new Date().getFullYear());
+  var revealEls = document.querySelectorAll('[data-reveal]');
+  if ('IntersectionObserver' in window){
+    var io = new IntersectionObserver(function(es){ es.forEach(function(en){ if(en.isIntersecting){ en.target.classList.add('in'); io.unobserve(en.target); } }); }, { threshold:.1 });
+    for (var i=0;i<revealEls.length;i++) io.observe(revealEls[i]);
+  } else { for (var j=0;j<revealEls.length;j++) revealEls[j].classList.add('in'); }
+  applyLang();
+})();
+</script>
+</body>
+</html>
